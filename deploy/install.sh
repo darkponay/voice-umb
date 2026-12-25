@@ -1,33 +1,31 @@
 #!/usr/bin/env bash
-# Install or update Cisco UMB on Debian 13, on a host set up by cisco-apps. As root:
+# Install or update Cisco UMB on Debian 13, on a host set up by cisco-apps. cisco-apps runs it, from Cisco
+# Apps Administration (Software Upgrades > Install/Upgrade) or its command cisco-apps-install (README.md,
+# "Install"). By hand, for development, as root, from a copy of the repository:
 #
-#   bash /opt/cisco-umb/src/deploy/install.sh [--dry-run] [--host svc.example.net] [--repo URL]
+#   bash deploy/install.sh [--dry-run] [--host svc.example.net] [--repo URL]
 #
-# cisco-apps comes first (its README.md, "Install on Debian 13"), at level 7 or later: it installs
-# every Debian package Cisco UMB needs (git, Python, Apache and its modules...), the host's two sites,
-# CUCM's images and the host's login page, https://<host>/, which every application shares. This script
-# checks it (cisco-apps-update --require), then adds only Cisco UMB's own pieces: its system user, its
-# code and service, its bootstrap file, its two Apache snippets in the folders of cisco-apps' sites, and
-# its product file (Cisco UMB then uses the shared login, and "Navigation" lists it). It installs no
-# Debian package, and never writes cisco-apps' files, the host's sites or another application's files.
+# cisco-apps comes first, at level 7 or later (its README.md, "Install on Debian 13"): it installs every
+# Debian package Cisco UMB needs (Python, git, Apache...), Apache's modules, the host's two sites, CUCM's
+# images, and the host's login page, https://<host>/, which every application shares. This script checks it
+# (cisco-apps-update --require) and installs no package itself, then adds only Cisco UMB's own pieces: its
+# system user, its code and service, its bootstrap file, its two Apache snippets in the folders of
+# cisco-apps' sites, and its product file (Cisco UMB then uses the shared login, and "Navigation" lists it).
 #
-# Run it from a clone of the repository in /opt/cisco-umb/src (README.md, "Install on Debian 13"): the
-# code is used where it is (to upgrade: git -C /opt/cisco-umb/src pull --ff-only, then this script).
-# From a copy elsewhere (path/to/cisco-umb), it copies that copy to /opt/cisco-umb/src; alone (not in
-# a copy of the repository), it clones --repo (default: the public GitHub repository) into
-# /opt/cisco-umb/src, or updates that clone. Each time:
+# Nothing is asked about this host, and no secret file is needed: its name (cisco-apps-update --host;
+# another one: --host), the login, the administrators, CUCM's settings and the time zone are cisco-apps'.
+#
+# It copies its own copy of the repository to /opt/cisco-umb/src; run alone, without one, it clones --repo
+# there, or updates that clone. Each time:
 #   - the host's name is checked before anything is changed: once installed, it is the one of
-#     /etc/cisco-umb/config.toml (web.admin_base_url; another --host is refused); else --host,
-#     else cisco-apps' (cisco-apps-update --host), else asked;
+#     /etc/cisco-umb/config.toml (web.admin_base_url; another --host is refused);
 #   - /etc/cisco-umb/config.toml is left as it is;
-#   - the systemd unit is replaced by Cisco UMB's (the one it replaces is kept as
-#     cisco-umb.service.old; local changes go in "systemctl edit cisco-umb");
-#   - an Apache snippet or the product file that differs from Cisco UMB's is shown, and replaced
-#     (kept as .bak) unless you say no: the shared login needs them;
-#   - cisco-umb is restarted; apache2 only if Cisco UMB's snippets or www-data's groups changed;
+#   - the systemd unit is replaced by Cisco UMB's (the one it replaces is kept as cisco-umb.service.old;
+#     local changes go in "systemctl edit cisco-umb");
+#   - an Apache snippet or the product file that differs from Cisco UMB's is shown, and replaced (kept as
+#     .bak) unless you say no: the shared login needs them;
+#   - cisco-umb is restarted, apache2 only if Cisco UMB's snippets or www-data's groups changed;
 #   - "cisco-umb check" tells, at the end, whether the shared login answers.
-#
-# No secret file at any point: the login, CUCM's settings and the time zone are cisco-apps'.
 #
 # --dry-run: says what each step would do, changes nothing (it may be run as any user).
 
@@ -143,7 +141,7 @@ check_system() {
     else
         warn "this script is written for Debian 13, not ${id:-an unknown system} ${version}"
         if [ "$DRY_RUN" = 0 ]; then
-            ask "Continue anyway?" n || die "stopped: nothing was changed"
+            ask "Continue anyway?" n || die "this server is not Debian 13"
         fi
     fi
     if [ ! -d /run/systemd/system ]; then
@@ -185,26 +183,9 @@ cisco_apps() {
     note "its sites: $SITE (port 80) and $SITE-ssl (port 443), for ${APPS_HOST:-its host}"
 }
 
-ask_host() {
-    local default answer
-    if [ -z "$HOST" ] && [ -n "$APPS_HOST" ]; then
-        HOST=$APPS_HOST                  # cisco-apps' host, without asking (another one: --host)
-        return
-    fi
-    default=${HOST:-$(hostname -f 2>/dev/null || hostname 2>/dev/null || true)}
-    default=$(lower "$default")
-    if [ -z "$HOST" ] && [ "$DRY_RUN" = 0 ] && [ -t 0 ]; then
-        read -r -p "Host name of Cisco UMB (the config page, and the address Unity Connection and Stalwart call) [$default]: " answer || answer=""
-        HOST=${answer:-$default}
-    else
-        HOST=$default
-    fi
-    HOST=$(lower "$HOST")
-}
-
 # The host's name, before anything is changed (the bootstrap file and Apache's snippets are written
-# for it): once installed, the one of the bootstrap file's web.admin_base_url (another --host is
-# refused); else --host, else cisco-apps' host, else asked (default: hostname -f). Always in lower case.
+# for it), never asked: once installed, the one of the bootstrap file's web.admin_base_url (another
+# --host is refused); else --host, else cisco-apps' host. Always in lower case.
 find_host() {
     say "The host's name"
     local found=""
@@ -225,7 +206,9 @@ find_host() {
         HOST=$found
         note "$HOST (web.admin_base_url in $CONFIG)"
     else
-        ask_host
+        HOST=${HOST:-$APPS_HOST}
+        [ -n "$HOST" ] ||
+            die "no host name: cisco-apps-update --host gives none; give one with --host, e.g. --host svc.example.net"
     fi
     valid_host "$HOST" || die "not a full host name: '$HOST' (give one with --host, e.g. --host svc.example.net)"
     if [ -z "$SITE" ]; then
@@ -243,10 +226,7 @@ find_host() {
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 CHECKOUT=$(cd "$HERE/.." && pwd)
-# copy: from the repository this script is in (the clone in $SRC itself, the usual way, or a copy
-# elsewhere); clone: git clone/pull --repo into $SRC (git comes with cisco-apps: this script installs
-# no Debian package).
-FROM=clone
+FROM=clone      # copy: from the repository this script is in; clone: git clone/pull into $SRC
 CODE=$SRC       # where the files below are read from (config.example.toml, deploy/...)
 
 find_code() {
@@ -273,27 +253,17 @@ copy_code() {
         if [ -d "$SRC/.git" ]; then
             run git -C "$SRC" pull --ff-only
         elif [ -e "$SRC" ]; then
-            # An earlier install's copy: never replaced by a clone without the admin.
-            local fix="move it aside and clone (README.md, \"Upgrade an existing install\"), or run $SRC/deploy/install.sh"
-            [ "$DRY_RUN" = 1 ] || die "$SRC is there but is not a git clone: $fix"
-            warn "$SRC is there but is not a git clone: without --dry-run, it stops here"
-            note "$fix"
+            [ "$DRY_RUN" = 1 ] || die "$SRC is there but is not a git clone: run $SRC/deploy/install.sh instead"
+            warn "$SRC is there but is not a git clone"
+            note "without --dry-run: it stops here (run $SRC/deploy/install.sh instead)"
         else
             run install -d -m 755 "$PREFIX"
             run git clone "$REPO_URL" "$SRC"
         fi
         return
     fi
-    # -ef: the same folder however its path is written (/opt/cisco-umb/./src, a link to it...).
-    # Copied onto itself, the clone would become a copy (no .git): no more git pull.
-    if [ "$CHECKOUT" -ef "$SRC" ]; then
+    if [ "$CHECKOUT" -ef "$SRC" ]; then   # the same folder, however its path is written
         note "running from $SRC: the code is already there"
-        if [ -d "$SRC/.git" ]; then
-            note "to upgrade it: git -C $SRC pull --ff-only, then this script again"
-        else
-            note "$SRC is a copy, not a git clone: to upgrade from GitHub, move it aside and clone"
-            note "(README.md, \"Upgrade an existing install\")"
-        fi
         return
     fi
     if [ -d "$SRC/.git" ]; then
@@ -333,11 +303,10 @@ copy_code() {
 python_env() {
     say "The Python environment: $VENV"
     [ -x "$VENV/bin/python" ] || run python3 -m venv "$VENV"
-    # pip builds the wheel in $SRC, the long-lived git clone: setuptools reuses its build/ folder and
-    # never removes a file from it, so a module deleted upstream would stay in the wheel after a git
-    # pull. Built from scratch each time, as cisco-apps' library, first, from its folder: it is on no
-    # package index.
+    # pip builds in $SRC: run from there again (a git clone, updated), setuptools reuses its build/ and
+    # never removes a file from it, so a module deleted upstream would stay in the wheel.
     run rm -rf "$SRC/build" "$CISCO_APPS_CLIENT/build"
+    # cisco-apps' library first, from its folder: it is on no package index.
     run "$VENV/bin/pip" install --quiet --disable-pip-version-check --upgrade "$CISCO_APPS_CLIENT"
     run "$VENV/bin/pip" install --quiet --disable-pip-version-check --upgrade "$SRC"
     run ln -sfn "$VENV/bin/cisco-umb" /usr/local/bin/cisco-umb

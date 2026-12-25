@@ -205,13 +205,13 @@ def test_the_installer_requires_cisco_apps_first_and_checks_the_login_last():
 
 
 def test_the_wheel_is_built_without_an_earlier_builds_files():
-    """pip builds in the long-lived clones, whose build/ setuptools reuses and never empties: a module
-    deleted upstream would stay in the wheel after a git pull. python_env removes both just before; cisco-apps'
-    library first, from its folder."""
+    """pip builds in $SRC and in cisco-apps' library, whose build/ setuptools reuses and never empties: a module
+    deleted upstream would stay in the wheel. python_env removes both just before; the library first, from its
+    folder."""
     lines = function(INSTALL.read_text(encoding="utf-8"), "python_env").splitlines()
     pip = [i for i, line in enumerate(lines) if line.startswith('    run "$VENV/bin/pip" install ')]
     assert [lines[i].rsplit(" ", 1)[1] for i in pip] == ['"$CISCO_APPS_CLIENT"', '"$SRC"'] and pip[1] == pip[0] + 1
-    assert lines[pip[0] - 1] == '    run rm -rf "$SRC/build" "$CISCO_APPS_CLIENT/build"'
+    assert lines.index('    run rm -rf "$SRC/build" "$CISCO_APPS_CLIENT/build"') < pip[0]
 
 
 def test_the_library_is_never_asked_of_a_package_index():
@@ -233,7 +233,7 @@ def test_the_installer_says_how_to_run_it_as_root():
 def test_the_bootstrap_file_has_no_host_logic_left():
     """The host is find_host()'s, checked before anything is changed: bootstrap_file only uses it."""
     body = function(INSTALL.read_text(encoding="utf-8"), "bootstrap_file")
-    assert "ask_host" not in body and "admin_base_url" not in body and "found" not in body
+    assert "admin_base_url" not in body and "found" not in body
     assert '"$HOST"' in body
 
 
@@ -547,7 +547,7 @@ def test_the_sites_name_and_the_host_come_from_cisco_apps(tmp_path):
 
 
 def find(tmp_path: Path, given: str = "", *, dry_run: str = "0", **env: str):
-    """cisco_apps, then find_host, for --host GIVEN (no terminal: never asked)."""
+    """cisco_apps, then find_host, for --host GIVEN."""
     return installer(tmp_path, f'HOST={shlex.quote(given)} SITE="" DRY_RUN={dry_run}; cisco_apps; find_host; '
                                'echo "HOST=$HOST SITE=$SITE."', **env)[0]
 
@@ -616,6 +616,25 @@ def test_a_dry_run_without_cisco_apps_takes_the_hosts_first_label_as_the_sites_n
 
 
 @needs_bash
+def test_the_host_name_is_never_asked_and_the_installer_stops_without_one(tmp_path):
+    """--host, else cisco-apps' host: neither gives one, a clear stop before any change (a dry run too)."""
+    stop = "error: no host name: cisco-apps-update --host gives none; give one with --host, e.g. --host svc.example.net"
+    for dry_run in ("0", "1"):
+        result = find(tmp_path, dry_run=dry_run, FAKE_HOST="")
+        assert result.returncode == 1 and "HOST=" not in result.stdout, dry_run
+        assert result.stderr.strip().endswith(stop), dry_run
+    result, _ = installer(tmp_path, 'CISCO_APPS=$T/none HOST="" SITE="" DRY_RUN=1; cisco_apps; find_host; echo "HOST=$HOST"')
+    assert result.returncode == 1 and "HOST=" not in result.stdout and result.stderr.strip().endswith(stop)
+    result = find(tmp_path, "Svc.Example.Net", FAKE_HOST="")
+    assert result.returncode == 0 and "HOST=svc.example.net " in result.stdout, result.stderr
+    # Nor is it at a terminal: the only question the script reads an answer to is ask()'s, yes or no.
+    code = [line.strip() for line in INSTALL.read_text(encoding="utf-8").split("\n") if not line.lstrip().startswith("#")]
+    assert [line for line in code if line.startswith("read ")] == [
+        'read -r -p "$question [$hint] " answer || answer=""']
+    assert not any("hostname" in line for line in code)
+
+
+@needs_bash
 def test_a_dry_run_goes_on_past_an_earlier_installs_git_clone(tmp_path):
     """A dry run says what each step would do: a git clone in /opt/cisco-umb/src does not stop it.
     Without --dry-run (and without a terminal), the default answer stops before anything is copied."""
@@ -633,34 +652,36 @@ def test_a_dry_run_goes_on_past_an_earlier_installs_git_clone(tmp_path):
     assert not (tmp_path / "opt" / "src.new").exists() and (tmp_path / "opt" / "src" / ".git").is_dir()
 
 
-def test_the_code_comes_from_the_public_repository():
-    """README.md, "Install on Debian 13": git clone of the public repository into /opt/cisco-umb/src, then
-    its deploy/install.sh. Run alone (outside a copy of the repository), the installer clones it too."""
-    lines = INSTALL.read_text(encoding="utf-8").split("\n")
-    assert 'REPO_URL="https://github.com/darkponay/cisco-umb.git"' in lines
+def test_the_readme_installs_and_upgrades_from_cisco_apps_administration():
+    """The repository's link, pasted in Software Upgrades > Install/Upgrade: cisco-apps fetches the code and installs
+    it, and gives the host's name, the login, the administrators, CUCM's settings and the time zone."""
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    for command in ("git clone https://github.com/darkponay/cisco-umb.git /opt/cisco-umb/src",
-                    "bash /opt/cisco-umb/src/deploy/install.sh --dry-run", "git -C /opt/cisco-umb/src pull --ff-only"):
-        assert command in readme, command
-    assert "apt-get" not in readme  # cisco-apps installs git, and every other package
+    link = "https://github.com/darkponay/cisco-umb"
+    # The installer's default, run alone.
+    assert f'REPO_URL="{link}.git"' in INSTALL.read_text(encoding="utf-8").split("\n")
+    install = readme[readme.index("\n## Install\n"):readme.index("\n### First setup\n")]
+    assert "https://github.com/darkponay/cisco-apps, version 1.2.0 or later" in install
+    assert f"\n   `{link}`\n" in install and "`bash deploy/install.sh`" in install
+    upgrade = readme[readme.index("\n### Upgrade\n"):readme.index("\n### Uninstall\n")]
+    for part in (install, upgrade):
+        assert "**Software Upgrades > Install/Upgrade**" in part and f"`cisco-apps-install {link}`" in part
+    # Nothing to copy, to fetch or to install by hand.
+    for absent in ("git clone", "git -C", " archive ", "ssh ", "apt-get", "/home/", "setup code"):
+        assert absent not in readme, absent
 
 
 @needs_bash
-def test_run_from_its_clone_the_installer_uses_the_code_where_it_is(tmp_path):
-    """bash /opt/cisco-umb/src/deploy/install.sh: the clone is the code, never copied onto itself (it
-    would lose its .git), however its path is written; a copy there is told how to become a clone."""
+def test_run_from_its_own_folder_the_installer_uses_the_code_where_it_is(tmp_path):
+    """/opt/cisco-umb/src/deploy/install.sh run again by hand: the code is never copied onto itself (a clone would
+    lose its .git), however its path is written."""
     (tmp_path / "opt" / "src" / ".git").mkdir(parents=True)
-    code = "PREFIX=$T/opt SRC=$T/opt/src CHECKOUT=$T/opt/./src FROM=copy\n"
-    result, _ = installer(tmp_path, code + "copy_code; echo reached")
-    assert result.returncode == 0 and result.stdout.endswith("reached\n"), result.stderr
-    assert f"running from {tmp_path}/opt/src: the code is already there" in result.stdout
-    assert f"to upgrade it: git -C {tmp_path}/opt/src pull --ff-only, then this script again" in result.stdout
-    assert "would run" not in result.stdout and not (tmp_path / "opt" / "src.new").exists()
-    (tmp_path / "opt" / "src" / ".git").rmdir()
-    result, _ = installer(tmp_path, code + "copy_code; echo reached")
-    assert result.returncode == 0 and result.stdout.endswith("reached\n"), result.stderr
-    assert f"{tmp_path}/opt/src is a copy, not a git clone: to upgrade from GitHub, move it aside and clone" in (
-        result.stdout)
+    for checkout in ("$T/opt/src", "$T/opt/./src"):
+        result, _ = installer(tmp_path, f"PREFIX=$T/opt SRC=$T/opt/src CHECKOUT={checkout} FROM=copy\n"
+                                        "copy_code; echo reached")
+        assert result.returncode == 0 and result.stdout.endswith("reached\n"), result.stderr
+        assert f"running from {tmp_path}/opt/src: the code is already there" in result.stdout
+        assert "would run" not in result.stdout
+    assert (tmp_path / "opt" / "src" / ".git").is_dir() and not (tmp_path / "opt" / "src.new").exists()
 
 
 @needs_bash
@@ -671,11 +692,12 @@ def test_a_clone_never_replaces_an_earlier_installs_copy(tmp_path):
     code = "PREFIX=$T/opt SRC=$T/opt/src FROM=clone\n"
     result, _ = installer(tmp_path, code + "copy_code; echo not reached")
     assert result.returncode == 1 and "not reached" not in result.stdout
-    assert (f'error: {tmp_path}/opt/src is there but is not a git clone: move it aside and clone (README.md, '
-            '"Upgrade an existing install")') in result.stderr
+    assert (f"error: {tmp_path}/opt/src is there but is not a git clone: run {tmp_path}/opt/src/deploy/install.sh "
+            "instead") in result.stderr
     result, _ = installer(tmp_path, code + "DRY_RUN=1; copy_code; echo reached")
     assert result.returncode == 0 and result.stdout.endswith("reached\n"), result.stderr
-    assert "is there but is not a git clone: without --dry-run, it stops here" in result.stderr
+    assert f"WARNING: {tmp_path}/opt/src is there but is not a git clone" in result.stderr
+    assert f"without --dry-run: it stops here (run {tmp_path}/opt/src/deploy/install.sh instead)" in result.stdout
     assert "would run" not in result.stdout
 
 

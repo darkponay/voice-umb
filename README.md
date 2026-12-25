@@ -71,116 +71,87 @@ This is what the bridge does today; the native version keeps it as it is.
 Not included: ViewMail for Outlook, TTS of email, and meetings or contacts by
 phone. Those need Exchange, Office 365 or Google (`docs/RESEARCH.md`).
 
-## Install on Debian 13 (behind Apache)
+## Install
 
-Install cisco-apps first, at level 7 (cisco-apps 1.1.0) or later
-(`https://github.com/darkponay/cisco-apps`, its README.md, "Install on Debian
-13"): it installs every Debian package Cisco UMB needs (git, Python, Apache and
-its modules, curl, sudo), the host's two sites and CUCM's images, which Cisco UMB
-uses and never changes, and it has the shared login and the library with the common
-parts of the pages. Do its setup too (the connection to CUCM, the administrators, the
-time zone): Cisco UMB has none of its own, and needs no CUCM account. Cisco UMB is
-optional, and independent of the other applications: install it or not, before or
-after them. Then, as root (`su -` or `sudo -i` first if you log in with another
-account), from the public repository, `https://github.com/darkponay/cisco-umb`
-(branch `main`):
+1. cisco-apps, installed and set up, once for all the applications of the server:
+   https://github.com/darkponay/cisco-apps, version 1.2.0 or later (its README.md, "Install
+   on Debian 13").
+2. In Cisco Apps Administration, **Software Upgrades > Install/Upgrade**: paste this link,
+   **Next**, **Install**.
 
-```bash
-git clone https://github.com/darkponay/cisco-umb.git /opt/cisco-umb/src
-bash /opt/cisco-umb/src/deploy/install.sh --dry-run   # what it would do; nothing is changed
-bash /opt/cisco-umb/src/deploy/install.sh
-```
+   `https://github.com/darkponay/cisco-umb`
 
-The installer takes the service's host name from cisco-apps
-(`cisco-apps-update --host`), else asks for it (or `--host svc.example.net`).
-It checks that name before it changes anything: once Cisco UMB is installed, it
-is the one of the config page (`web.admin_base_url` in
-`/etc/cisco-umb/config.toml`), and another `--host` is refused. Then it:
+Cisco UMB is then in the Navigation menu. There is nothing else to do on the server, and
+nothing is asked: the host's name, the login, the administrators, the connection to CUCM and
+the time zone are cisco-apps'.
 
-1. checks that cisco-apps (level 7) is there (`cisco-apps-update --require 7`),
-   and stops before any change if it is not ("install or upgrade cisco-apps to
-   level 7"); it installs no Debian package itself;
+The same on the server's command line, as root: `cisco-apps-install https://github.com/darkponay/cisco-umb`
+
+By hand, for development, as root, from a copy of the repository: `bash deploy/install.sh`
+(`--dry-run`: what it would do; nothing is changed).
+
+What the installer (`deploy/install.sh`) does, in this order:
+
+1. stops before any change if cisco-apps is missing or older than level 7
+   (`cisco-apps-update --require 7`);
 2. creates the system user `cisco-umb`;
-3. uses the code where it is, in the clone `/opt/cisco-umb/src` (run from a copy
-   of the repository elsewhere, `bash path/to/cisco-umb/deploy/install.sh`, it
-   copies that copy there instead, owned by root), installs cisco-apps' library
-   (from the host, `/opt/cisco-apps/src/client`) then Cisco UMB in
-   `/opt/cisco-umb/venv`, and links `/usr/local/bin/cisco-umb`;
-4. creates `/var/lib/cisco-umb` (mode 700, owned by `cisco-umb`), the database's
-   folder;
-5. writes `/etc/cisco-umb/config.toml`, the bootstrap file (see "Configuration
-   and secrets"), for that host name. One that is already there is never
-   overwritten;
-6. installs the systemd unit `cisco-umb.service`, enables it and (re)starts it;
-7. Apache: adds `www-data` to the `cisco-umb` group and Cisco UMB's two snippets
-   (`/etc/apache2/<site>.d/cisco-umb.conf` and
-   `/etc/apache2/<site>-ssl.d/cisco-umb-ssl.conf`, where `<site>` is the site
-   cisco-apps made, `cisco-apps-update --site`: `svc` for `svc.example.net`; it
-   stops if these folders are missing), and restarts Apache only when they or the
-   group changed, after `apache2ctl configtest` (if Apache refuses them, they are
-   taken back, the replaced ones from their `.bak`, and Apache is not restarted);
-   then writes the product file `/etc/cisco-apps.d/cisco-umb.toml`
-   (`shared_login = true`) and runs `cisco-apps-update`, which opens the login to
-   Cisco UMB and lists it in the "Navigation" menu;
-8. checks that the login answers (`cisco-umb check`).
+3. copies the code to `/opt/cisco-umb/src` (owned by root), installs cisco-apps' library
+   (`/opt/cisco-apps/src/client`) and Cisco UMB in `/opt/cisco-umb/venv` (their Python
+   libraries come from PyPI), and links `/usr/local/bin/cisco-umb`;
+4. creates `/var/lib/cisco-umb` (mode 700, owned by `cisco-umb`), the database's folder;
+5. writes `/etc/cisco-umb/config.toml`, the bootstrap file (see "Configuration and
+   secrets"), for cisco-apps' host name (`cisco-apps-update --host`). One already there is
+   never overwritten, and its host name stays;
+6. installs the systemd unit `cisco-umb.service`, enables it and (re)starts it. The one it
+   replaces is kept as `cisco-umb.service.old`: local changes go in a drop-in
+   (`systemctl edit cisco-umb`);
+7. adds `www-data` to the `cisco-umb` group and Cisco UMB's two Apache snippets,
+   `/etc/apache2/<site>.d/cisco-umb.conf` and `/etc/apache2/<site>-ssl.d/cisco-umb-ssl.conf`
+   (`<site>`: cisco-apps' site, `cisco-apps-update --site`), and restarts Apache only when
+   they or the group changed, after `apache2ctl configtest`. If Apache refuses them, they
+   are taken back;
+8. writes the product file, `/etc/cisco-apps.d/cisco-umb.toml` (`shared_login = true`), and
+   runs `cisco-apps-update`, which opens the login to Cisco UMB and lists it in the
+   "Navigation" menu;
+9. checks that the login answers (`cisco-umb check`).
 
-A file already there that differs from Cisco UMB's is shown, and replaced (kept
-as `.bak`) unless you say no: the login needs them. The other applications' and
-cisco-apps' files are never changed. No secret file at any point.
+A snippet or a product file that differs from Cisco UMB's is replaced, and kept as `.bak`:
+the login needs this version's. Your own Apache lines belong in a file of your own in the same folder
+(`/etc/apache2/svc.d/local.conf`). The Debian packages, Apache's modules, the host's two sites,
+their certificate and CUCM's images are cisco-apps': Cisco UMB's installer never changes
+them, nor the other applications' files. No secret file at any point.
 
 ### First setup
 
-Open `https://svc.example.net/`, choose "Cisco Unified Messaging Bridge" in Navigation and
-log in with a CUCM administrator's account (while cisco-apps is not set up, that page
-opens its setup). There is nothing to set in Cisco UMB yet: Unity Connection's and
-the Stalwart servers' settings come with phase 2.
+Open `https://svc.example.net/` and choose "Cisco Unified Messaging Bridge" in Navigation.
+There is nothing to set in Cisco UMB yet: Unity Connection's and the Stalwart servers'
+settings come with phase 2.
 
-### Upgrade an existing install
+### Upgrade
 
-As root (upgrade cisco-apps first when this version of Cisco UMB needs a higher
-level of it: the installer says so, and stops before any change, until it has it):
+The same as the install, with the same link: **Software Upgrades > Install/Upgrade** (or,
+on the server's command line,
+`cisco-apps-install https://github.com/darkponay/cisco-umb`). The page shows the version
+installed and the one it found. When Cisco UMB needs a newer cisco-apps, it says so:
+upgrade cisco-apps first, in the same way (https://github.com/darkponay/cisco-apps). A
+cisco-apps older than 1.2.0 has neither this page nor this command: upgrade it by hand,
+once, as its README.md says ("Upgrade").
 
-```bash
-git -C /opt/cisco-umb/src pull --ff-only
-bash /opt/cisco-umb/src/deploy/install.sh --dry-run
-bash /opt/cisco-umb/src/deploy/install.sh
-```
+The settings and the data stay; cisco-umb restarts. `/etc/cisco-umb/config.toml` is left
+as it is: a setting still in it that is no longer read there is ignored, and
+`cisco-umb check` and `cisco-umb settings` name it. If you limited the addresses in
+`cisco-umb.conf` itself (0.2.0 and before), first put these lines in a file of your own,
+`/etc/apache2/svc.d/local.conf`: the upgrade replaces `cisco-umb.conf`, and keeps yours as
+`.bak`.
 
-This version needs cisco-apps level 7: upgrade cisco-apps first
-(`https://github.com/darkponay/cisco-apps`, its README.md, "Upgrade").
-
-An earlier install whose `/opt/cisco-umb/src` is a copy, not a clone (`git -C
-/opt/cisco-umb/src status` says it is not a git repository): move it aside and
-clone, then run the installer as above (the service keeps running from
-`/opt/cisco-umb/venv` meanwhile):
-
-```bash
-mv /opt/cisco-umb/src /opt/cisco-umb/src.copy
-git clone https://github.com/darkponay/cisco-umb.git /opt/cisco-umb/src
-bash /opt/cisco-umb/src/deploy/install.sh
-rm -rf /opt/cisco-umb/src.copy   # once the installer is done
-```
-
-What the installer does with what it finds:
-- the host's name is the config page's (`web.admin_base_url`): another `--host`
-  stops the installer before any change;
-- `/etc/cisco-umb/config.toml` is left as it is (a setting that is now cisco-apps'
-  is ignored there: `cisco-umb check` and `cisco-umb settings` name it);
-- the systemd unit is replaced by Cisco UMB's; the one it replaces is kept as
-  `/etc/systemd/system/cisco-umb.service.old`. Local changes go in a drop-in:
-  `systemctl edit cisco-umb`;
-- only Cisco UMB's two snippets and its product file are shown and replaced
-  (`.bak`), unless you say no;
-- cisco-umb is restarted; Apache only if a snippet or the group changed;
-- `cisco-apps-update` runs; the command's link is refreshed.
-
-From version 0.1, which had a login page and CUCM settings of its own: set up
-cisco-apps first (its wizard). The database is upgraded when the new version starts:
-the CUCM settings, the CUCM account's password, the administrators, the login domain
-and the time zone are deleted, as cisco-apps has its own. That cannot be undone: to be
-able to go back, copy `/var/lib/cisco-umb` first (`systemctl stop cisco-umb`, then
-`cp -a`). In CUCM, the account `cisco-umb-api` and the `Cisco UMB API` access control
-group are no longer used, unless cisco-apps uses that account.
+From version 0.1 (it had a login page and CUCM settings of its own), the database is
+upgraded when the new version starts: the CUCM settings, the CUCM account's password, the
+administrators, the login domain and the time zone are deleted, as cisco-apps has its own.
+That cannot be undone: to be able to go back, copy `/var/lib/cisco-umb` first
+(`systemctl stop cisco-umb`, `cp -a`, then `systemctl start cisco-umb`: the installation
+keeps a copy of the installed version only when it runs). In CUCM, the account
+`cisco-umb-api` and the `Cisco UMB API` access control group are no longer used, unless
+cisco-apps uses that account.
 
 A database migrated by a newer version refuses an older one ("created by a newer
 version of Cisco UMB"): when a version changes the database's schema, this README
@@ -208,6 +179,7 @@ rm -rf /etc/systemd/system/cisco-umb.service.d   # a drop-in (systemctl edit cis
 systemctl daemon-reload
 rm -f /usr/local/bin/cisco-umb
 rm -rf /opt/cisco-umb /etc/cisco-umb /var/lib/cisco-umb
+rm -rf /var/backups/cisco-apps/cisco-umb         # cisco-apps-install's copy of the previous version and its database
 userdel cisco-umb                                # and its group, cisco-umb (www-data left it above)
 ```
 

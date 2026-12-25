@@ -1,3 +1,3 @@
 """Cisco UMB: Single Inbox for Cisco Unity Connection with Stalwart mail servers."""
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"
