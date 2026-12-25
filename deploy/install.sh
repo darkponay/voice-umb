@@ -3,13 +3,13 @@
 #
 #   bash /opt/cisco-umb/src/deploy/install.sh [--dry-run] [--host svc.example.net] [--repo URL]
 #
-# cisco-apps comes first (its README.md, "Install on Debian 13"), at level 3 or later: it installs
+# cisco-apps comes first (its README.md, "Install on Debian 13"), at level 7 or later: it installs
 # every Debian package Cisco UMB needs (git, Python, Apache and its modules...), the host's two sites,
-# CUCM's images and the host's root page, https://<host>/. This script checks it (cisco-apps-update
-# --require), then adds only Cisco UMB's own pieces: its system user, its code and service, its
-# bootstrap file, its two Apache snippets in the folders of cisco-apps' sites, and its product file
-# (the root page then lists Cisco UMB). It installs no Debian package, and never writes cisco-apps'
-# files, the host's sites or another application's files.
+# CUCM's images and the host's login page, https://<host>/, which every application shares. This script
+# checks it (cisco-apps-update --require), then adds only Cisco UMB's own pieces: its system user, its
+# code and service, its bootstrap file, its two Apache snippets in the folders of cisco-apps' sites, and
+# its product file (Cisco UMB then uses the shared login, and "Navigation" lists it). It installs no
+# Debian package, and never writes cisco-apps' files, the host's sites or another application's files.
 #
 # Run it from a clone of the repository in /opt/cisco-umb/src (README.md, "Install on Debian 13"): the
 # code is used where it is (to upgrade: git -C /opt/cisco-umb/src pull --ff-only, then this script).
@@ -22,15 +22,12 @@
 #   - /etc/cisco-umb/config.toml is left as it is;
 #   - the systemd unit is replaced by Cisco UMB's (the one it replaces is kept as
 #     cisco-umb.service.old; local changes go in "systemctl edit cisco-umb");
-#   - an Apache snippet or the product file (the host's root page) that differs from Cisco UMB's
-#     is shown, and replaced (kept as .bak) only if you say so; without a terminal, it is kept;
+#   - an Apache snippet or the product file that differs from Cisco UMB's is shown, and replaced
+#     (kept as .bak) unless you say no: the shared login needs them;
 #   - cisco-umb is restarted; apache2 only if Cisco UMB's snippets or www-data's groups changed;
-#   - a setup code is printed only while Cisco UMB is not set up.
+#   - "cisco-umb check" tells, at the end, whether the shared login answers.
 #
-# No secret file at any point: the addresses of CUCM, Unity Connection and the Stalwart servers,
-# Cisco UMB's accounts, their passwords and keys, and every other setting are set on the config
-# page, the first time with its setup wizard, opened with the one-time code printed at the end
-# ("cisco-umb setup-code" prints a new one).
+# No secret file at any point: the login, CUCM's settings and the time zone are cisco-apps'.
 #
 # --dry-run: says what each step would do, changes nothing (it may be run as any user).
 
@@ -47,14 +44,14 @@ UNIT=/etc/systemd/system/cisco-umb.service
 SOCKET=/run/cisco-umb/http.sock
 APACHE=/etc/apache2
 # cisco-apps, the host's foundation, and the level of it Cisco UMB relies on (cisco-apps' README.md,
-# "For applications"): level 3, the first that installs every Debian package Cisco UMB needs (git, to
-# clone it, included: this script installs none). It also has Cisco UMB's preset (its entry on the
-# host's root page) and cisco-apps-update's --site and --host (cisco-apps 0.1.0, level 1 too, had
-# neither: a level 3 cisco-apps always names its sites).
+# "For applications"): level 7, the shared login (level 6) and the library with the pages' common parts,
+# every Debian package Cisco UMB needs (level 3: git, to clone it, included) and Cisco UMB's preset (its
+# name and its address).
 CISCO_APPS=/usr/local/sbin/cisco-apps-update
-CISCO_APPS_LEVEL=3
+CISCO_APPS_LEVEL=7
+CISCO_APPS_CLIENT=/opt/cisco-apps/src/client   # the library, installed in Cisco UMB's own environment
 APPS=/etc/cisco-apps.d
-PRODUCT=$APPS/cisco-umb.toml             # Cisco UMB's product file: the host's root page lists it
+PRODUCT=$APPS/cisco-umb.toml             # Cisco UMB's product file: the shared login and its menu
 SITE=""                                  # cisco-apps' sites: $SITE (80) and $SITE-ssl (443), as
                                          # cisco-apps-update --site names them; set by cisco_apps()
 APPS_HOST=""                             # the host's name, as cisco-apps has it (--host)
@@ -63,6 +60,7 @@ EXAMPLE_SITE_RE='\bsvc\b'                # and its sites' name, there too (svc.d
 
 DRY_RUN=0
 HOST=""
+CHECK_PAUSE=2                            # seconds between two tries of check_login
 
 say() { printf '\n==> %s\n' "$*"; }
 note() { printf '    %s\n' "$*"; }
@@ -337,8 +335,10 @@ python_env() {
     [ -x "$VENV/bin/python" ] || run python3 -m venv "$VENV"
     # pip builds the wheel in $SRC, the long-lived git clone: setuptools reuses its build/ folder and
     # never removes a file from it, so a module deleted upstream would stay in the wheel after a git
-    # pull. Built from scratch each time.
-    run rm -rf "$SRC/build"
+    # pull. Built from scratch each time, as cisco-apps' library, first, from its folder: it is on no
+    # package index.
+    run rm -rf "$SRC/build" "$CISCO_APPS_CLIENT/build"
+    run "$VENV/bin/pip" install --quiet --disable-pip-version-check --upgrade "$CISCO_APPS_CLIENT"
     run "$VENV/bin/pip" install --quiet --disable-pip-version-check --upgrade "$SRC"
     run ln -sfn "$VENV/bin/cisco-umb" /usr/local/bin/cisco-umb
     note "the command line: sudo -u cisco-umb cisco-umb ... (as the cisco-umb user)"
@@ -368,7 +368,7 @@ bootstrap_file() {
         sed "s/svc\.example\.net/$HOST/g" "$CODE/config.example.toml"
     } > "$TMP/config.toml"
     note "the database, the socket, and the config page's address: https://$HOST/umb"
-    note "(every other setting is set on the config page)"
+    note "(the login, CUCM's settings and the time zone are cisco-apps')"
     run install -m 640 -o root -g cisco-umb "$TMP/config.toml" "$CONFIG"
 }
 
@@ -414,14 +414,14 @@ service() {
     note "running, listening on ${sock:-the TCP address of $CONFIG}"
 }
 
-# ----- 5. Apache and the host's root page ---------------------------------------
+# ----- 5. Apache, and the shared login (cisco-apps) -----------------------------
 
 PLACED=()         # the files place wrote: "new DEST", or "bak DEST" (DEST.bak: the one it replaced)
 CHANGED=0         # place wrote a file
 GROUP_CHANGED=0   # www-data joined the cisco-umb group
 
-# place REL DEST: deploy/REL, written for $HOST and $SITE, at DEST; a different DEST is replaced only
-# if the admin says so.
+# place REL DEST: deploy/REL, written for $HOST and $SITE, at DEST; a different DEST is replaced unless
+# the admin says no: nobody could log in with an older one.
 place() {
     local file=$CODE/deploy/$1 dest=$2 new
     new=$TMP/$(basename "$dest")
@@ -442,13 +442,13 @@ place() {
     else
         note "$dest differs from Cisco UMB's version:"
         diff -u "$dest" "$new" | sed 's/^/      /' | head -n 80 || true
-        if ask "Replace $dest (kept as $dest.bak)?" n; then
+        if ask "Replace $dest (kept as $dest.bak)?" y; then
             run cp -p "$dest" "$dest.bak"
             run install -m 644 "$new" "$dest"
             PLACED+=("bak $dest")
             CHANGED=1
         else
-            note "$dest: kept as it is"
+            warn "$dest: kept as it is; Cisco UMB's login may not work with it"
         fi
     fi
 }
@@ -503,29 +503,38 @@ apache() {
     run systemctl restart apache2   # a restart, not a reload: www-data's new group
 }
 
-# Cisco UMB's product file (cisco-apps' README.md, "Product files"; a comment only: cisco-apps has
-# Cisco UMB's preset) in cisco-apps' folder, which Cisco UMB never creates; then cisco-apps-update,
-# which rebuilds the page and fetches CUCM's missing images.
-register() {
-    say "The host's root page, https://$HOST/: Cisco UMB's product file $PRODUCT"
+# Cisco UMB's product file (cisco-apps' README.md, "Product files"; cisco-apps has Cisco UMB's preset: its
+# name, its address) in cisco-apps' folder, which Cisco UMB never creates; then cisco-apps-update, which
+# opens the login's private socket to Cisco UMB and fetches CUCM's missing images.
+shared_login() {
+    say "The shared login, https://$HOST/: Cisco UMB's product file $PRODUCT"
     place cisco-apps/cisco-umb.toml "$PRODUCT"
     if ! run "$CISCO_APPS"; then
-        warn "cisco-apps-update failed (above): the root page may not list Cisco UMB yet; run $CISCO_APPS once fixed"
+        warn "cisco-apps-update failed (above): nobody may be able to log in to Cisco UMB yet; run $CISCO_APPS once fixed"
     fi
 }
 
-# ----- 6. the setup code ----------------------------------------------------------
+# ----- 6. the login answers -------------------------------------------------------
 
-setup_code() {
-    say "The config page's setup"
-    local command=("$VENV/bin/cisco-umb" -c "$CONFIG" setup-code --if-needed)
+# As Cisco UMB's own user: cisco-apps opens the private socket a few seconds after cisco-apps-update.
+check_login() {
+    say "The shared login, seen from Cisco UMB"
+    local command=("$VENV/bin/cisco-umb" -c "$CONFIG" check) i answer=""
     if [ "$DRY_RUN" = 1 ]; then
         printf '    would run: runuser -u cisco-umb --'
         printf ' %q' "${command[@]}"
         printf '\n'
-    else
-        (cd / && runuser -u cisco-umb -- "${command[@]}") || die "no setup code (see above)"
+        return
     fi
+    for i in $(seq 1 10); do
+        if answer=$(cd / && runuser -u cisco-umb -- "${command[@]}" 2>&1); then
+            note "it answers"
+            return
+        fi
+        sleep "$CHECK_PAUSE"
+    done
+    printf '%s\n' "$answer" | sed 's/^/    /'
+    warn "the shared login does not answer Cisco UMB (above): systemctl status cisco-apps"
 }
 
 main() {
@@ -542,14 +551,10 @@ main() {
     bootstrap_file
     service
     apache
-    register
-    setup_code
+    shared_login
+    check_login
     say "Done"
-    note "Next: open the setup address above with the code, if one was printed (Cisco UMB's CUCM account and"
-    note "its Unity Connection service account must exist: \"CUCM setup\" and \"Unity Connection setup\" in"
-    note "$SRC/README.md); after “Finish”: add each Stalwart server in Unified Messaging > Unified Messaging"
-    note "Services, then its Unified Messaging accounts"
-    note "Then: sudo -u cisco-umb cisco-umb check. https://$HOST/ (cisco-apps' root page) lists Cisco UMB."
+    note "Log in at https://$HOST/ and choose Cisco Unified Messaging Bridge in Navigation."
 }
 
 main

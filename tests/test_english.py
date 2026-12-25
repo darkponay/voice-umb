@@ -13,7 +13,6 @@ from pathlib import Path
 import jinja2
 from jinja2 import nodes
 
-from ciscoumb.plural import plural
 from ciscoumb.web.onlinehelp import HELP_DIR
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "ciscoumb"
@@ -80,8 +79,3 @@ def test_only_the_end_user_texts_come_in_other_languages():
     assert found == []
     # The check sees a table of texts by language.
     assert text_tables(ast.parse('TEXTS = {"en": {"subject": "Voice message"}, "fr": {"subject": "Message vocal"}}'))
-
-
-def test_english_plurals():
-    assert [plural("{n} entry", "{n} entries", n).format(n=n) for n in (0, 1, 2)] == [
-        "0 entries", "1 entry", "2 entries"]

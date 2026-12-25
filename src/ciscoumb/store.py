@@ -1,10 +1,8 @@
-"""SQLite storage: the settings and passwords set on the config page, the setup wizard's code,
-and the config page's logins.
+"""SQLite storage: what cisco-apps last shared, and the settings and passwords set on the config page.
 
-The settings (config.PAGE_SETTINGS) are kept as JSON and apply at a restart. Passwords and keys
-are kept as they are: the database is Cisco UMB's alone (0600), and they are never shown,
-logged or printed. Who may use the config page is not kept here: Cisco UMB's admins are read
-from CUCM (cucm/admins.py).
+No page sets any yet: Unity Connection's and the mail servers' come with their pages. The settings are
+kept as JSON; passwords and keys are kept as they are: the database is Cisco UMB's alone (0600), and they
+are never shown, logged or printed. Who may use the config page is not kept here: cisco-apps knows.
 
 The writes that the running service must notice bump a counter (data_version), so that it sees
 the changes made by the command line or the config page without a restart.
@@ -15,7 +13,6 @@ from __future__ import annotations
 import contextlib
 import json
 import os
-import secrets
 import sqlite3
 import threading
 import time
@@ -25,8 +22,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-# Each entry upgrades the schema by one version (PRAGMA user_version). Until Cisco UMB's first
-# install, migration 1 is edited in place; from then on, entries are only appended, never edited.
+# Each entry upgrades the schema by one version (PRAGMA user_version). Entries are only appended, never edited.
 MIGRATIONS = [
     """
     CREATE TABLE meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
@@ -70,12 +66,23 @@ MIGRATIONS = [
         address TEXT NOT NULL      -- the client's address, as Cisco UMB saw it
     );
     """,
+    """
+    -- The login, the administrators, CUCM's settings and the time zone are cisco-apps', shared by the applications
+    -- of the host. Cisco UMB's own ones go, with the password of its CUCM account.
+    DELETE FROM setting WHERE key LIKE 'cucm.%' OR key IN ('web.login_domain', 'web.timezone', 'web.admin_groups',
+                                                           'web.admin_users', 'web.admin_refresh_seconds');
+    DELETE FROM secret WHERE name = 'cucm_password';
+    DROP TABLE setup_code;
+    DROP TABLE login_failure;
+    DROP TABLE last_login;
+    -- What cisco-apps last gave (ciscoapps_client.Settings.dump): Cisco UMB starts with it when cisco-apps does not
+    -- answer.
+    CREATE TABLE shared (
+        id       INTEGER PRIMARY KEY CHECK (id = 1),
+        settings TEXT NOT NULL
+    );
+    """,
 ]
-
-# The setup code's symbols: lower-case letters and digits, without the look-alikes 0/o and
-# 1/l (the code is typed by hand).
-SHARED_ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789"
-SETUP_CODE_SECONDS = 3600  # a setup code (cisco-umb setup-code) works this long
 
 
 class StoreError(Exception):
@@ -178,41 +185,6 @@ class Store:
 
     # ----- the configuration set on the config page ---------------------
 
-    def new_setup_code(self, seconds: float = SETUP_CODE_SECONDS) -> str:
-        """A new one-time code for the setup wizard (the previous one stops working). Only its
-        digest is kept. Returns the code, to print once (cisco-umb setup-code)."""
-        code = "-".join("".join(secrets.choice(SHARED_ALPHABET) for _ in range(4)) for _ in range(4))
-        with self._write(bump=False) as db:
-            db.execute("DELETE FROM setup_code")
-            db.execute("INSERT INTO setup_code (id, digest, expires_at, tries_left) VALUES (1, ?, ?, 0)",
-                       (_code_digest(code), time.time() + seconds))
-        return code
-
-    def check_setup_code(self, typed: str) -> bool:
-        """Is this the setup wizard's code, still valid? A wrong code changes nothing: it
-        must never end the code (anyone could then end an admin's wizard by typing wrong
-        ones). Guessing is limited per client address by the wizard (web/setup.py), and a
-        code has 80 bits. An expired one is deleted. The code stays valid until
-        use_setup_code() (the wizard's end), a new code, or its expiry."""
-        with self._write(bump=False) as db:
-            row = db.execute("SELECT digest, expires_at FROM setup_code WHERE id = 1").fetchone()
-            if row is None:
-                return False
-            if row[1] < time.time():
-                db.execute("DELETE FROM setup_code")
-                return False
-            return secrets.compare_digest(row[0], _code_digest(typed))
-
-    def setup_code_valid(self) -> bool:
-        """Is there a setup code that can still be used (without trying one)?"""
-        rows = self._read("SELECT expires_at FROM setup_code WHERE id = 1")
-        return bool(rows) and rows[0]["expires_at"] >= time.time()
-
-    def use_setup_code(self) -> None:
-        """The wizard is done: its code stops working."""
-        with self._write(bump=False) as db:
-            db.execute("DELETE FROM setup_code")
-
     def settings(self) -> dict[str, Any]:
         """The settings set on the config page: {"section.name": value}."""
         out = {}
@@ -271,43 +243,17 @@ class Store:
                 (name, value, _now(), by),
             )
 
-    # ----- the config page's failed logins (web/sessions.py) -----
+    # ----- what cisco-apps shares with the applications of the host -----
 
-    def login_failures(self, since: float) -> list[tuple[str, int, float]]:
-        """The failure streaks of admin accounts whose last failure is after `since`
-        (time.time()): (casefolded user ID, count, last failure). Older ones are deleted."""
-        with self._write(bump=False) as db:
-            db.execute("DELETE FROM login_failure WHERE last_at <= ?", (since,))
-            return [(r[0], r[1], r[2]) for r in db.execute("SELECT userid, count, last_at FROM login_failure")]
+    def shared_settings(self) -> str | None:
+        """What cisco-apps last gave, as keep_shared_settings() took it; None before its first answer."""
+        rows = self._read("SELECT settings FROM shared WHERE id = 1")
+        return rows[0]["settings"] if rows else None
 
-    def record_login_failure(self, userid: str, count: int, last_at: float) -> None:
-        """An admin account's failure streak as it is now (only for failures CUCM saw:
-        a name typed on the login page is never stored, it may be a password)."""
+    def keep_shared_settings(self, text: str) -> None:
         with self._write(bump=False) as db:
-            db.execute(
-                "INSERT INTO login_failure (userid, count, last_at) VALUES (?, ?, ?) "
-                "ON CONFLICT (userid) DO UPDATE SET count = excluded.count, last_at = excluded.last_at",
-                (userid.casefold(), count, last_at),
-            )
-
-    def clear_login_failure(self, userid: str) -> None:
-        """A successful login ends the streak."""
-        with self._write(bump=False) as db:
-            db.execute("DELETE FROM login_failure WHERE userid = ?", (userid.casefold(),))
-
-    def record_login(self, userid: str, at: str, address: str) -> tuple[str, str] | None:
-        """An admin's successful login on the config page (`at`: ISO, UTC; the client's
-        address). Returns the login before it, (at, address), as the About page shows it;
-        None for the first one."""
-        key = userid.casefold()
-        with self._write(bump=False) as db:
-            row = db.execute("SELECT at, address FROM last_login WHERE userid = ?", (key,)).fetchone()
-            db.execute(
-                "INSERT INTO last_login (userid, at, address) VALUES (?, ?, ?) "
-                "ON CONFLICT (userid) DO UPDATE SET at = excluded.at, address = excluded.address",
-                (key, at, address),
-            )
-            return None if row is None else (row[0], row[1])
+            db.execute("INSERT INTO shared (id, settings) VALUES (1, ?) "
+                       "ON CONFLICT (id) DO UPDATE SET settings = excluded.settings", (text,))
 
 
 def _statements(script: str) -> list[str]:
@@ -322,14 +268,6 @@ def _statements(script: str) -> list[str]:
     if current.strip():
         statements.append(current.strip())
     return statements
-
-
-def _code_digest(code: str) -> str:
-    """A setup code as typed: case, spaces and dashes do not matter."""
-    import hashlib
-
-    normal = "".join(c for c in code.lower() if c.isalnum())
-    return hashlib.sha256(normal.encode()).hexdigest()
 
 
 def _now() -> str:

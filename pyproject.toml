@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cisco-umb"
-version = "0.1.0"
+version = "0.2.0"
 description = "Single Inbox for Cisco Unity Connection with Stalwart mail servers"
 readme = "README.md"
 requires-python = ">=3.11"
+# And cisco-apps' library, ciscoapps_client, not listed here: it is on no package index, so that pip must never
+# look for it there. deploy/install.sh installs it from the host's cisco-apps, a test environment from its clone.
 dependencies = [
-    "httpx>=0.28,<1",
-    "defusedxml>=0.7.1",
     "starlette>=1.10,<2",
     "uvicorn>=0.34",
     "jinja2>=3.1.6",
@@ -27,7 +27,7 @@ cisco-umb = "ciscoumb.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-"ciscoumb.web" = ["templates/*.html", "templates/help/*.html", "static/*.css", "static/*.js"]
+"ciscoumb.web" = ["templates/*.html", "templates/help/*.html", "static/*.css"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

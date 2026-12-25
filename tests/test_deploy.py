@@ -1,11 +1,11 @@
 """The installer (deploy/install.sh), the bootstrap file it writes (config.example.toml), the
-systemd unit, the two Apache snippets and the product file of the host's root page: Cisco PDM's
-checks, and the cisco-apps contract (cisco-apps' README.md, "For applications", level 3):
+systemd unit, the two Apache snippets and the product file (the shared login): Cisco PDM's
+checks, and the cisco-apps contract (cisco-apps' README.md, "For applications", level 7):
 cisco-apps owns every Debian package, Apache, its modules, the host's two sites and CUCM's images;
 Cisco UMB's installer requires it, installs no package, takes the sites' name and the host's from it
 (cisco-apps-update --site, --host), checks the host before any change, adds only its own snippets (in
-the sites' folders, which it checks) and its product file, and restarts Apache only after a change
-and a passed configtest."""
+the sites' folders, which it checks) and its product file, restarts Apache only after a change
+and a passed configtest, and says at the end whether the shared login answers."""
 
 from __future__ import annotations
 
@@ -14,14 +14,16 @@ import re
 import shlex
 import shutil
 import subprocess
+import sys
 import tomllib
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
 import pytest
+from ciscoapps_client import COOKIE
 
 from ciscoumb import config as config_mod
-from ciscoumb.config import BOOTSTRAP, PAGE_SETTINGS
+from ciscoumb.config import BOOTSTRAP
 from ciscoumb.web import theme
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -35,9 +37,10 @@ PORT_443 = DEPLOY / "apache" / "cisco-umb-ssl.conf"
 PRODUCT = DEPLOY / "cisco-apps" / "cisco-umb.toml"
 WEB = ROOT / "src" / "ciscoumb" / "web"
 # What cisco-apps provides at each level in /var/www/cisco-apps/cucm/ (its README.md, "CUCM's images";
-# its bin/cisco-apps-update, CUCM_IMAGES): levels 2 (Cisco PRC's preset) and 3 (the Debian packages)
-# add no image. A page that needs another image needs the cisco-apps level that adds it: add that
-# level's names here, and raise CISCO_APPS_LEVEL in deploy/install.sh.
+# its bin/cisco-apps-update, CUCM_IMAGES): levels 2 (Cisco PRC's preset), 3 (the Debian packages), 4 and 5
+# (the presets of Cisco CLM and Cisco STM), 6 (the shared login) and 7 (the pages' common parts) add no
+# image. A page that needs another image needs the cisco-apps level that adds it: add that level's names
+# here, and raise CISCO_APPS_LEVEL in deploy/install.sh.
 LEVEL_1_IMAGES = frozenset({
     "HeaderBegLTR.gif", "HeaderMidLTR.gif", "HeaderEndLTR.gif", "ciscoLogo12pxMargin.gif", "down-arrow.gif",
     "menuItemBg.gif", "toolbarGradient.gif", "Save24.gif", "RowDelete24.gif", "Delete24.gif", "New24.gif",
@@ -45,7 +48,7 @@ LEVEL_1_IMAGES = frozenset({
     "SortAscending16.gif", "RowSelectAll24.gif", "Unlock24.gif", "Play24.gif", "masthead.jpg",
     "directory_number.gif", "favicon.ico", "ciscologo.gif",
 })
-CISCO_APPS_IMAGES = {1: LEVEL_1_IMAGES, 2: LEVEL_1_IMAGES, 3: LEVEL_1_IMAGES}
+CISCO_APPS_IMAGES = {level: LEVEL_1_IMAGES for level in range(1, 8)}
 BASH = shutil.which("bash")
 needs_bash = pytest.mark.skipif(BASH is None, reason="no bash here")
 
@@ -58,7 +61,7 @@ def bootstrap_part(host: str = "svc.example.net") -> str:
     return EXAMPLE.read_text(encoding="utf-8").replace("svc.example.net", host)
 
 
-def test_the_installers_bootstrap_file_has_only_bootstrap_settings_and_starts_in_setup_mode(tmp_path):
+def test_the_installers_bootstrap_file_has_only_bootstrap_settings(tmp_path):
     data = tomllib.loads(bootstrap_part())
     keys = {f"{section}.{name}" for section, values in data.items() for name in values}
     assert keys == {"database.path", "web.listen_socket", "web.listen_host", "web.listen_port", "web.trusted_proxies",
@@ -67,9 +70,9 @@ def test_the_installers_bootstrap_file_has_only_bootstrap_settings_and_starts_in
     path = tmp_path / "config.toml"
     path.write_text(bootstrap_part("voice.example.test"), encoding="utf-8")
     cfg = config_mod.load(path)
-    assert not cfg.cucm_set and cfg.web.admin_base_url == "https://voice.example.test/umb"
+    assert cfg.web.admin_base_url == "https://voice.example.test/umb"
     assert cfg.database.path.as_posix() == "/var/lib/cisco-umb/cisco-umb.db"
-    assert all(cfg.origins[k] == "default" for k in PAGE_SETTINGS) and cfg.notes == ()
+    assert cfg.notes == ()
 
 
 def test_the_example_holds_the_bootstrap_settings_only():
@@ -84,7 +87,7 @@ def test_the_installer_writes_the_whole_example():
     assert "MARKER" not in script and "Fallbacks" not in script
     assert "\r\n" not in script and script.startswith("#!/usr/bin/env bash\n")
     assert "set -euo pipefail" in script and "--dry-run" in script
-    assert "setup-code --if-needed" in script and "runuser -u cisco-umb" in script
+    assert "setup-code" not in script and "runuser -u cisco-umb" in script
     # No secret file at any point: nothing creates a secrets folder or writes a password.
     # (the only other mentions: the local files a test checkout may hold, never copied)
     copied = script.replace("--exclude=./secrets", "").replace("config.toml, secrets/, a cisco-umb.db", "")
@@ -113,10 +116,12 @@ def test_the_installers_help_is_its_whole_header_comment():
     assert result.stdout.startswith("Install or update Cisco UMB on Debian 13, on a host set up by cisco-apps.")
 
 
-def test_the_systemd_unit_restarts_cisco_umb_after_a_saved_setting():
+def test_the_systemd_unit():
     unit = UNIT.read_text(encoding="utf-8")
-    assert "RestartForceExitStatus=75" in unit and "StateDirectoryMode=0700" in unit
-    assert "LoadCredential" not in unit  # no secret given to the service
+    assert "StateDirectoryMode=0700" in unit and "LoadCredential" not in unit  # no secret given to the service
+    after = re.search(r"^After=(.*)$", unit, re.M).group(1).split()
+    assert "cisco-apps.service" in after and "Requires=" not in unit  # Cisco UMB starts without it
+    assert "RestartForceExitStatus" not in unit  # no setting needs a restart
     # A hook in progress may finish; on the host it shares with Cisco PDM, Cisco UMB yields first.
     assert "\nTimeoutStopSec=30\n" in unit and re.search(r"^MemoryMax=\d+M$", unit, re.M)
 
@@ -133,26 +138,38 @@ def test_the_bootstrap_file_the_unit_the_snippets_and_the_installer_agree_on_the
     assert f"\nSOCKET={socket}\n" in INSTALL.read_text(encoding="utf-8")
 
 
-def test_the_apache_rule_keeps_every_cisco_umb_cookie_from_the_sites_other_services():
-    """deploy/apache/cisco-umb-ssl.conf strips Cisco UMB's __Host- cookies (Path=/, as the prefix requires)
-    from the requests to the site's other paths: each of them, and only them (Cisco PDM's are its own)."""
-    from ciscoumb.web.setup import SETUP_COOKIE
-    from ciscoumb.web.views import COOKIE
+def test_the_login_cookie_is_let_through_to_cisco_umb_only_over_https():
+    """cisco-apps' site takes the login's cookie away from every request, except where an application says it uses it:
+    in Cisco UMB's HTTPS snippet, for its pages, and nowhere else."""
+    ssl = PORT_443.read_text(encoding="utf-8")
+    block = re.search(r"^<Location /umb/>\n(.*?)^</Location>\n", ssl, re.M | re.S).group(1)
+    assert 'SetEnvIf Request_URI "^" cisco_apps_login' in block and ssl.count("cisco_apps_login") == 1
+    assert "__Host-" not in ssl  # Cisco UMB has no cookie of its own
 
-    assert (COOKIE, SETUP_COOKIE) == ("__Host-cisco-umb", "__Host-cisco-umb-setup")
-    conf = PORT_443.read_text(encoding="utf-8")
-    block = re.search(r'<LocationMatch "([^"]+)">\s*RequestHeader edit\* Cookie "([^"]+)" ""\s*</LocationMatch>', conf)
-    assert block, "the cookie rule"
-    paths, cookie = re.compile(block.group(1)), re.compile(block.group(2))
-    assert paths.search("/other/") and paths.search("/") and paths.search("/umbx") and paths.search("/pdm/")
-    assert not paths.search("/umb/n/") and not paths.search("/umb")
-    for name in (COOKIE, SETUP_COOKIE):
-        for header in (f"a=1; {name}=x; b=2", f"{name}=x; b=2", f"a=1; {name}=x"):
-            left = [c.strip().split("=", 1)[0] for c in cookie.sub("", header).split(";") if c.strip()]
-            assert left == [c.split("=")[0] for c in ("a=1", "b=2") if c in header], (name, header, left)
-    for other in ("a=1; __Host-cisco-umbX=1", "__Host-cisco-umb-lang=de; b=2", "x__Host-cisco-umb=1",
-                  "__Host-cisco-pdm=1; b=2", "a=1; __Host-cisco-pdm-setup=1"):
-        assert cookie.sub("", other) == other, other
+
+def test_the_hook_and_cuni_never_get_the_login_cookie_nor_need_it():
+    """Unity Connection and Stalwart call Cisco UMB on port 80, without any administrator's login: their snippet neither
+    asks for the cookie, nor sets or edits one, nor sends them to the login page."""
+    text = PORT_80.read_text(encoding="utf-8")
+    for word in ("cisco_apps_login", COOKIE, "Cookie", "Auth", "/?app="):
+        assert word not in text, word
+    for path in ("/umb/hook/", "/umb/cuni"):
+        block = re.search(rf"^<Location {path}>\n(.*?)^</Location>\n", text, re.M | re.S).group(1)
+        assert "\n    Require all granted\n" in block, path
+
+
+def test_the_docker_bridge_runs_with_python_alone(tmp_path):
+    """The bridge (src/ciscoumb/bridge/) is copied into its image without any library (Dockerfile), cisco-apps' included:
+    it must start without them. -S: no site-packages; -E: no PYTHONPATH."""
+    assert "pip" not in (ROOT / "Dockerfile").read_text(encoding="utf-8")
+    modules = sorted(f"ciscoumb.bridge.{path.stem}" for path in (ROOT / "src/ciscoumb/bridge").glob("*.py")
+                     if path.stem not in ("__init__", "__main__"))
+    code = (f"import sys; sys.path.insert(0, {str(ROOT / 'src')!r})\n"
+            f"import {', '.join(modules)}\n"
+            "print(sorted(m for m in sys.modules if m.split('.')[0] in ('ciscoapps_client', 'httpx', 'starlette')))")
+    result = subprocess.run([sys.executable, "-S", "-E", "-B", "-c", code], cwd=tmp_path, capture_output=True, text=True,
+                            timeout=60)
+    assert result.returncode == 0 and result.stdout.strip() == "[]", result.stderr
 
 
 # ----- the cisco-apps contract ----------------------------------------------------------
@@ -165,10 +182,10 @@ def function(script: str, name: str) -> str:
     return found.group(1)
 
 
-def test_the_installer_requires_cisco_apps_first_and_rebuilds_its_page():
+def test_the_installer_requires_cisco_apps_first_and_checks_the_login_last():
     script = INSTALL.read_text(encoding="utf-8")
     lines = script.split("\n")
-    assert "CISCO_APPS=/usr/local/sbin/cisco-apps-update" in lines and "CISCO_APPS_LEVEL=3" in lines
+    assert "CISCO_APPS=/usr/local/sbin/cisco-apps-update" in lines and "CISCO_APPS_LEVEL=7" in lines
     assert "APPS=/etc/cisco-apps.d" in lines
     assert any(line.startswith("PRODUCT=$APPS/cisco-umb.toml ") for line in lines)
     # The sites' name and the host's are cisco-apps' own: never worked out here, never written in
@@ -179,21 +196,29 @@ def test_the_installer_requires_cisco_apps_first_and_rebuilds_its_page():
     assert 'SITE=$("$CISCO_APPS" --site 2>/dev/null || true)' in cisco_apps
     assert 'APPS_HOST=$(lower "$("$CISCO_APPS" --host 2>/dev/null || true)")' in cisco_apps
     assert '"$CISCO_APPS" --require "$CISCO_APPS_LEVEL"' in cisco_apps
-    register = function(script, "register")
-    assert '    place cisco-apps/cisco-umb.toml "$PRODUCT"\n    if ! run "$CISCO_APPS"; then\n' in register
+    shared_login = function(script, "shared_login")
+    assert '    place cisco-apps/cisco-umb.toml "$PRODUCT"\n    if ! run "$CISCO_APPS"; then\n' in shared_login
     steps = [line.strip() for line in function(script, "main").splitlines()]
     order = ["check_system", "cisco_apps", "find_code", "find_host", "system_user", "copy_code",
-             "python_env", "state_dir", "bootstrap_file", "service", "apache", "register", "setup_code"]
-    assert [step for step in steps if step in order] == order
+             "python_env", "state_dir", "bootstrap_file", "service", "apache", "shared_login", "check_login"]
+    assert [step for step in steps if re.fullmatch(r"[a-z_]+", step)] == order
 
 
 def test_the_wheel_is_built_without_an_earlier_builds_files():
-    """pip builds in the long-lived clone, whose build/ setuptools reuses and never empties: a module
-    deleted upstream would stay in the wheel after a git pull. python_env removes it just before."""
+    """pip builds in the long-lived clones, whose build/ setuptools reuses and never empties: a module
+    deleted upstream would stay in the wheel after a git pull. python_env removes both just before; cisco-apps'
+    library first, from its folder."""
     lines = function(INSTALL.read_text(encoding="utf-8"), "python_env").splitlines()
-    pip = next(i for i, line in enumerate(lines) if line.startswith('    run "$VENV/bin/pip" install '))
-    assert lines[pip].endswith(' "$SRC"')
-    assert lines[pip - 1] == '    run rm -rf "$SRC/build"'
+    pip = [i for i, line in enumerate(lines) if line.startswith('    run "$VENV/bin/pip" install ')]
+    assert [lines[i].rsplit(" ", 1)[1] for i in pip] == ['"$CISCO_APPS_CLIENT"', '"$SRC"'] and pip[1] == pip[0] + 1
+    assert lines[pip[0] - 1] == '    run rm -rf "$SRC/build" "$CISCO_APPS_CLIENT/build"'
+
+
+def test_the_library_is_never_asked_of_a_package_index():
+    """cisco-apps' library is on no index: a package of its name there would be someone else's."""
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    wanted = [*project["dependencies"], *(d for extra in project.get("optional-dependencies", {}).values() for d in extra)]
+    assert wanted and not any("cisco" in d.lower().replace("_", "-") for d in wanted)
 
 
 def test_the_installer_says_how_to_run_it_as_root():
@@ -248,7 +273,7 @@ def test_apache_is_restarted_only_after_a_change_and_a_passed_configtest():
 # The installer's functions run for real (bash), with these stand-ins: each logs its call to $CALLS.
 # apache2ctl exits with the next code of $CONFIGTEST (0 once they are used up); id gives www-data's
 # groups ($WWW_GROUPS); cisco-apps-update gives its level ($FAKE_LEVEL), its sites' name ($FAKE_SITE)
-# and its host ($FAKE_HOST), and rebuilds the page (exit $FAKE_REBUILD).
+# and its host ($FAKE_HOST), and opens the login to the products (exit $FAKE_UPDATE).
 STAND_INS = {
     "apache2ctl": 'echo "apache2ctl $*" >> "$CALLS"\n'
                   'n=$(grep -c "^apache2ctl" "$CALLS")\n'
@@ -257,13 +282,13 @@ STAND_INS = {
     "systemctl": 'echo "systemctl $*" >> "$CALLS"\n',
     "usermod": 'echo "usermod $*" >> "$CALLS"\n',
     "cisco-apps-update": 'echo "cisco-apps-update $*" >> "$CALLS"\n'
-                         'level=${FAKE_LEVEL:-3}\n'
+                         'level=${FAKE_LEVEL:-7}\n'
                          'case "${1:-}" in\n'
-                         '    --version) echo "cisco-apps 0.3.0 (level $level)" ;;\n'
+                         '    --version) echo "cisco-apps 1.1.0 (level $level)" ;;\n'
                          '    --require) [ "$2" -le "$level" ] ;;\n'
                          '    --site) echo "${FAKE_SITE-voice}" ;;\n'
                          '    --host) echo "${FAKE_HOST-voice.example.test}" ;;\n'
-                         '    "") exit "${FAKE_REBUILD:-0}" ;;\n'
+                         '    "") exit "${FAKE_UPDATE:-0}" ;;\n'
                          '    *) exit 2 ;;\n'
                          'esac\n',
     "id": '[ "$1" = -nG ] && echo "$WWW_GROUPS"\n',
@@ -304,6 +329,7 @@ def installer(tmp_path: Path, commands: str, *, www_groups: str = "www-data", co
            "T": str(tmp_path), "FUNCTIONS": str(functions), "REPO": str(ROOT), **env}
     setup = ('source "$FUNCTIONS"\nAPACHE=$T/apache APPS=$T/apps PRODUCT=$T/apps/cisco-umb.toml '
              'CISCO_APPS=$T/bin/cisco-apps-update ETC=$T/etc CONFIG=$T/etc/config.toml\n'
+             'CISCO_APPS_CLIENT=$T/client CHECK_PAUSE=0\n'
              f'CODE=$REPO HOST={HOST} SITE={SITE}\n')
     result = subprocess.run([BASH, "-c", setup + commands], cwd=tmp_path, env=env, stdin=subprocess.DEVNULL,
                             capture_output=True, text=True, timeout=60)
@@ -347,7 +373,7 @@ def test_place_writes_the_snippets_for_cisco_apps_host_and_sites():
 
 @needs_bash
 def test_a_first_install_places_the_snippets_and_the_product_file_and_restarts_apache_once(tmp_path):
-    result, calls = installer(tmp_path, "apache; register")
+    result, calls = installer(tmp_path, "apache; shared_login")
     assert result.returncode == 0, result.stderr
     assert calls == ["usermod -aG cisco-umb www-data", "apache2ctl configtest", "systemctl restart apache2",
                      "cisco-apps-update"]
@@ -355,10 +381,11 @@ def test_a_first_install_places_the_snippets_and_the_product_file_and_restarts_a
     assert f'"https://{HOST}/umb$1"' in for_host(PORT_80)
     assert (tmp_path / SITE_443).read_text(encoding="utf-8") == for_host(PORT_443)
     assert (tmp_path / "apps/cisco-umb.toml").read_bytes() == PRODUCT.read_bytes()
-    for path in (SITE_80, SITE_443, "apps/cisco-umb.toml"):
-        assert (tmp_path / path).stat().st_mode & 0o777 == 0o644, path
-    # Again, www-data now in the group: nothing changed, Apache is left alone; the page is rebuilt.
-    result, calls = installer(tmp_path, "apache; register", www_groups="www-data cisco-umb")
+    if os.name == "posix":
+        for path in (SITE_80, SITE_443, "apps/cisco-umb.toml"):
+            assert (tmp_path / path).stat().st_mode & 0o777 == 0o644, path
+    # Again, www-data now in the group: nothing changed, Apache is left alone; cisco-apps-update runs all the same.
+    result, calls = installer(tmp_path, "apache; shared_login", www_groups="www-data cisco-umb")
     assert result.returncode == 0, result.stderr
     assert calls == ["cisco-apps-update"]
     assert "Apache: nothing changed, not restarted" in result.stdout
@@ -384,11 +411,53 @@ def test_apache_needs_the_folders_of_cisco_apps_sites(tmp_path):
 @needs_bash
 def test_a_failed_cisco_apps_update_is_a_warning(tmp_path):
     """The product file is written; a cisco-apps-update that fails does not stop Cisco UMB's install."""
-    result, calls = installer(tmp_path, "register; echo DONE", FAKE_REBUILD="1")
+    result, calls = installer(tmp_path, "shared_login; echo DONE", FAKE_UPDATE="1")
     assert result.returncode == 0 and "DONE" in result.stdout, result.stderr
     assert calls == ["cisco-apps-update"]
-    assert "WARNING: cisco-apps-update failed (above): the root page may not list Cisco UMB yet" in result.stderr
+    assert ("WARNING: cisco-apps-update failed (above): nobody may be able to log in to Cisco UMB yet; run "
+            f"{tmp_path}/bin/cisco-apps-update once fixed") in result.stderr
     assert (tmp_path / "apps/cisco-umb.toml").read_bytes() == PRODUCT.read_bytes()
+
+
+@needs_bash
+def test_a_file_of_version_0_1_is_shown_and_replaced_unless_told(tmp_path):
+    """The shared login needs the new snippet and product file: replaced, each kept as .bak, without a terminal too. The
+    admin may say no, and is warned."""
+    host(tmp_path)
+    old = "# Cisco UMB's file of version 0.1\n"
+    (tmp_path / SITE_80).write_text(for_host(PORT_80), encoding="utf-8")
+    for path in (SITE_443, "apps/cisco-umb.toml"):
+        (tmp_path / path).write_text(old, encoding="utf-8")
+    result, calls = installer(tmp_path, "ask() { return 1; }; apache; shared_login", www_groups="www-data cisco-umb")
+    assert result.returncode == 0 and calls == ["cisco-apps-update"], result.stderr
+    for path in (SITE_443, "apps/cisco-umb.toml"):
+        assert (tmp_path / path).read_text(encoding="utf-8") == old
+        assert (f"WARNING: {tmp_path}/{path}: kept as it is; Cisco UMB's login may not work with it") in result.stderr
+    result, calls = installer(tmp_path, "apache; shared_login", www_groups="www-data cisco-umb")
+    assert result.returncode == 0 and "WARNING" not in result.stderr, result.stderr
+    assert calls == ["apache2ctl configtest", "systemctl restart apache2", "cisco-apps-update"]
+    assert (tmp_path / SITE_443).read_text(encoding="utf-8") == for_host(PORT_443)
+    assert (tmp_path / "apps/cisco-umb.toml").read_bytes() == PRODUCT.read_bytes()
+    for path in (SITE_443, "apps/cisco-umb.toml"):
+        assert f"{tmp_path}/{path} differs from Cisco UMB's version:" in result.stdout
+        assert f"Replace {tmp_path}/{path} (kept as {tmp_path}/{path}.bak)? [Y/n] -> y" in result.stdout
+        assert (tmp_path / f"{path}.bak").read_text(encoding="utf-8") == old
+    assert "      +shared_login = true\n" in result.stdout
+
+
+@needs_bash
+def test_the_last_step_tells_whether_the_login_answers(tmp_path):
+    result, _ = installer(tmp_path, "DRY_RUN=1 VENV=/venv CONFIG=/etc/config.toml; check_login")
+    assert result.returncode == 0, result.stderr
+    assert "would run: runuser -u cisco-umb -- /venv/bin/cisco-umb -c /etc/config.toml check\n" in result.stdout
+    # The service of cisco-apps opens Cisco UMB's socket after its update: a few tries.
+    third = 'runuser() { echo x >> "$CALLS"; [ "$(wc -l < "$CALLS")" -ge 3 ] || { echo "no answer"; return 1; }; }\n'
+    result, calls = installer(tmp_path, third + "check_login; echo DONE")
+    assert result.returncode == 0 and "it answers" in result.stdout and "DONE" in result.stdout, result.stderr
+    assert len(calls) == 3 and "WARNING" not in result.stderr
+    result, _ = installer(tmp_path, 'runuser() { echo "Login does not answer"; return 1; }\ncheck_login; echo DONE')
+    assert result.returncode == 0 and "DONE" in result.stdout and "    Login does not answer" in result.stdout
+    assert "WARNING: the shared login does not answer Cisco UMB (above): systemctl status cisco-apps" in result.stderr
 
 
 @needs_bash
@@ -401,8 +470,8 @@ def test_snippets_apache_refuses_are_taken_back_and_apache_is_not_restarted(tmp_
     (tmp_path / SITE_80).write_text(earlier, encoding="utf-8")
     stale = tmp_path / f"{SITE_443}.bak"
     stale.write_text("# a copy of long ago\n", encoding="utf-8")
-    # The admin says yes to the replacement; Apache refuses the result, then takes it without them.
-    result, calls = installer(tmp_path, "ask() { return 0; }; apache; echo not reached",
+    # Apache refuses the result, then takes it without them.
+    result, calls = installer(tmp_path, "apache; echo not reached",
                               www_groups="www-data cisco-umb", configtest="1 0")
     assert result.returncode == 1 and "not reached" not in result.stdout
     assert "error: Apache refused Cisco UMB's snippets: they were taken back, Apache was not restarted" in result.stderr
@@ -438,38 +507,39 @@ def test_without_cisco_apps_the_installer_stops_before_any_change(tmp_path):
     result, _ = installer(tmp_path, "CISCO_APPS=$T/none; cisco_apps; echo SITE=$SITE")
     assert result.returncode == 1 and "SITE=" not in result.stdout
     assert result.stderr.strip().endswith('error: cisco-apps is not installed: install or upgrade cisco-apps to '
-                                          'level 3 (its README.md, "Install on Debian 13", "Upgrade")')
+                                          'level 7 (its README.md, "Install on Debian 13", "Upgrade")')
     # A dry run says so and goes on: the sites are then taken as the host's first label (find_host).
     result, _ = installer(tmp_path, 'CISCO_APPS=$T/none DRY_RUN=1 SITE=""; cisco_apps; echo "SITE=$SITE."')
     assert result.returncode == 0, result.stderr
-    assert f"WARNING: {tmp_path}/none is not there: install or upgrade cisco-apps to level 3" in result.stderr
+    assert f"WARNING: {tmp_path}/none is not there: install or upgrade cisco-apps to level 7" in result.stderr
     assert "without --dry-run: it stops here" in result.stdout and "SITE=." in result.stdout
 
 
 @needs_bash
 def test_an_older_cisco_apps_must_be_upgraded_first(tmp_path):
-    """Level 2 (cisco-apps 0.2.x) has no git for Cisco UMB: the installer stops before any change."""
-    result, calls = installer(tmp_path, "cisco_apps; echo SITE=$SITE", FAKE_LEVEL="2")
-    assert result.returncode == 1 and "SITE=" not in result.stdout
-    assert result.stderr.strip().endswith(
-        "error: Cisco UMB needs cisco-apps level 3 or later, not cisco-apps 0.3.0 (level 2): install or upgrade "
-        'cisco-apps to level 3 (its README.md, "Install on Debian 13", "Upgrade")')
-    assert calls == ["cisco-apps-update --version", "cisco-apps-update --require 3"]
-    result, _ = installer(tmp_path, 'DRY_RUN=1 SITE=""; cisco_apps; echo "SITE=$SITE."', FAKE_LEVEL="2")
+    """Before level 7, no library with the pages' common parts: the installer stops before any change."""
+    for level in ("3", "6"):
+        result, calls = installer(tmp_path, "cisco_apps; echo SITE=$SITE", FAKE_LEVEL=level)
+        assert result.returncode == 1 and "SITE=" not in result.stdout, level
+        assert result.stderr.strip().endswith(
+            f"error: Cisco UMB needs cisco-apps level 7 or later, not cisco-apps 1.1.0 (level {level}): install or "
+            'upgrade cisco-apps to level 7 (its README.md, "Install on Debian 13", "Upgrade")'), level
+        assert calls == ["cisco-apps-update --version", "cisco-apps-update --require 7"], level
+    result, _ = installer(tmp_path, 'DRY_RUN=1 SITE=""; cisco_apps; echo "SITE=$SITE."', FAKE_LEVEL="6")
     assert result.returncode == 0, result.stderr
-    assert "WARNING: Cisco UMB needs cisco-apps level 3 or later, not cisco-apps 0.3.0 (level 2)" in result.stderr
+    assert "WARNING: Cisco UMB needs cisco-apps level 7 or later, not cisco-apps 1.1.0 (level 6)" in result.stderr
     assert "without --dry-run: it stops here" in result.stdout and f"SITE={SITE}." in result.stdout
 
 
 @needs_bash
 def test_the_sites_name_and_the_host_come_from_cisco_apps(tmp_path):
     result, calls = installer(tmp_path, 'SITE=""; cisco_apps; echo "SITE=$SITE APPS_HOST=$APPS_HOST."',
-                              FAKE_SITE="uc-svc", FAKE_HOST="UC-SVC.Example.ORG", FAKE_LEVEL="4")
+                              FAKE_SITE="uc-svc", FAKE_HOST="UC-SVC.Example.ORG", FAKE_LEVEL="8")
     assert result.returncode == 0, result.stderr
     assert "SITE=uc-svc APPS_HOST=uc-svc.example.org." in result.stdout
-    assert "cisco-apps 0.3.0 (level 4): installed" in result.stdout  # a later level does too
+    assert "cisco-apps 1.1.0 (level 8): installed" in result.stdout  # a later level does too
     assert "its sites: uc-svc (port 80) and uc-svc-ssl (port 443), for uc-svc.example.org" in result.stdout
-    assert "cisco-apps-update --require 3" in calls and "cisco-apps-update" not in calls  # nothing rebuilt yet
+    assert "cisco-apps-update --require 7" in calls and "cisco-apps-update" not in calls  # nothing updated yet
     for bad in ("", "Bad Site", "svc/../x", "-svc"):
         result, _ = installer(tmp_path, 'SITE=""; cisco_apps; echo SITE=$SITE', FAKE_SITE=bad)
         assert result.returncode == 1 and "SITE=" not in result.stdout, bad
@@ -620,6 +690,7 @@ OWN_FILES = ("/usr/local/bin/cisco-umb", "/etc/systemd/system/cisco-umb.service"
              "/etc/apache2/svc.d/cisco-umb.conf", "/etc/apache2/svc-ssl.d/cisco-umb-ssl.conf",
              "/etc/cisco-apps.d/cisco-umb.toml")
 APPS_UPDATE = "/usr/local/sbin/cisco-apps-update"
+APPS_CLIENT = "/opt/cisco-apps/src/client"  # cisco-apps' library, installed from its folder
 # The commands of a first install, in their order ($TMP: the installer's own temporary folder;
 # $CHECKOUT: the copy of the repository it runs from).
 FIRST_INSTALL = [
@@ -632,7 +703,8 @@ FIRST_INSTALL = [
     ["mv", "/opt/cisco-umb/src.new", "/opt/cisco-umb/src"],
     ["rm", "-rf", "/opt/cisco-umb/src.old"],
     ["python3", "-m", "venv", "/opt/cisco-umb/venv"],
-    ["rm", "-rf", "/opt/cisco-umb/src/build"],
+    ["rm", "-rf", "/opt/cisco-umb/src/build", f"{APPS_CLIENT}/build"],
+    ["/opt/cisco-umb/venv/bin/pip", "install", "--quiet", "--disable-pip-version-check", "--upgrade", APPS_CLIENT],
     ["/opt/cisco-umb/venv/bin/pip", "install", "--quiet", "--disable-pip-version-check", "--upgrade",
      "/opt/cisco-umb/src"],
     ["ln", "-sfn", "/opt/cisco-umb/venv/bin/cisco-umb", "/usr/local/bin/cisco-umb"],
@@ -651,7 +723,7 @@ FIRST_INSTALL = [
     ["install", "-m", "644", "$TMP/cisco-umb.toml", "/etc/cisco-apps.d/cisco-umb.toml"],
     [APPS_UPDATE],
     ["runuser", "-u", "cisco-umb", "--", "/opt/cisco-umb/venv/bin/cisco-umb", "-c", "/etc/cisco-umb/config.toml",
-     "setup-code", "--if-needed"],
+     "check"],
 ]
 
 
@@ -679,7 +751,7 @@ def sites_here() -> str:
 def test_a_dry_run_on_this_host_changes_nothing_and_names_only_cisco_umbs_paths(tmp_path):
     """bash deploy/install.sh --dry-run, for real, from this copy of the repository, by an unprivileged
     user: each step of a first install says what it would do, as the commands it would run, and no
-    path but Cisco UMB's own, its two snippets, its product file and cisco-apps' command (and the
+    path but Cisco UMB's own, its two snippets, its product file, cisco-apps' command and library (and the
     copy it runs from, and its temporary folder) is ever named. Its output is printed (pytest -rP)."""
     if installed_here():
         pytest.skip(f"Cisco UMB is installed here: {', '.join(installed_here())}")
@@ -705,7 +777,7 @@ def test_a_dry_run_on_this_host_changes_nothing_and_names_only_cisco_umbs_paths(
                 for line in lines if line.startswith("    would run:")]
     assert commands == [[here(arg) for arg in command] for command in FIRST_INSTALL]
     if not os.access(APPS_UPDATE, os.X_OK):
-        assert (f'WARNING: {APPS_UPDATE} is not there: install or upgrade cisco-apps to level 3 (its README.md, '
+        assert (f'WARNING: {APPS_UPDATE} is not there: install or upgrade cisco-apps to level 7 (its README.md, '
                 '"Install on Debian 13", "Upgrade")') in lines
         assert "    without --dry-run: it stops here" in lines
         assert "    cisco-apps' sites taken as svc and svc-ssl (the host's first label) for this dry run" in lines
@@ -715,7 +787,7 @@ def test_a_dry_run_on_this_host_changes_nothing_and_names_only_cisco_umbs_paths(
     # No other path: every absolute path of the output is one of these (the sites' folders: when they
     # are missing, a dry run says so).
     folders = tuple(path.rsplit("/", 1)[0] for path in own_files[2:4])
-    allowed = (*own_files, *folders, APPS_UPDATE, "/usr/sbin/nologin")
+    allowed = (*own_files, *folders, APPS_UPDATE, APPS_CLIENT, f"{APPS_CLIENT}/build", "/usr/sbin/nologin")
     for line in lines:
         for path in re.findall(r"(?<![\w.:/~$-])/[^\s'\"(),;]*", line):
             path = named(path.rstrip(":."))
@@ -760,7 +832,7 @@ def test_port_80_proxies_only_the_hook_and_cuni_and_sends_the_rest_to_https():
     status, pattern, target = re.fullmatch(r'RedirectMatch (\d+) "([^"]+)" "([^"]+)"', redirect).groups()
     assert status == "301" and target == "https://svc.example.net/umb$1"
     redirected = re.compile(pattern)
-    for path in ("/umb", "/umb/", "/umb/login", "/umb/setup", "/umb/static/cisco-umb.css", "/umb/hookx",
+    for path in ("/umb", "/umb/", "/umb/login", "/umb/about", "/umb/static/cisco-umb.css", "/umb/hookx",
                  "/umb/hooks/a", "/umb/cunix", "/umb/x/hook/", "/umb/x/cuni"):
         assert redirected.search(path), path
     assert redirected.search("/umb/login").group(1) == "/login"  # the same path, over HTTPS
@@ -818,15 +890,14 @@ def test_no_variant_on_a_site_of_its_own_is_left():
         assert not [line for line in directives(path) if "VirtualHost" in line], path.name
 
 
-def test_the_product_file_is_a_comment_only():
+def test_the_product_file_asks_for_the_shared_login_only():
     """cisco-apps has Cisco UMB's preset (its share/products/cisco-umb.toml: the name, the url and the
-    notice): the product file only says Cisco UMB is installed. Any key would be checked by cisco-apps,
-    and logo or favicon refused with a warning (the images are cisco-apps' own)."""
+    notice). Any other key would be checked by cisco-apps, and logo or favicon refused with a warning (the
+    images are cisco-apps' own)."""
     raw = PRODUCT.read_bytes()
     assert raw.endswith(b"\n") and b"\r" not in raw
     text = raw.decode("utf-8")
-    assert tomllib.loads(text) == {}
-    assert all(line.startswith("# ") for line in text.splitlines())
+    assert tomllib.loads(text) == {"shared_login": True}
     assert "Written by Cisco UMB's deploy/install.sh" in text
     assert re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,62})\.toml", PRODUCT.name)  # cisco-apps' FILE_RE
 
@@ -837,7 +908,7 @@ IMAGE_RE = r"[\w.-]+\.(?:gif|jpe?g|png|ico|svg)\b"
 
 
 def page_files() -> list[Path]:
-    """What the pages are made of: the templates, the stylesheet and the script, and the web code
+    """What the pages are made of: the templates, the stylesheet, and the web code
     (theme.py, the list itself, aside)."""
     return [*(WEB / "templates").rglob("*.html"), *(WEB / "static").iterdir(),
             *(path for path in WEB.rglob("*.py") if path.name != "theme.py")]

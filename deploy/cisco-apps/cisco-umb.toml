@@ -1,1 +1,2 @@
-# Cisco UMB on the host's root page (cisco-apps' preset). Written by Cisco UMB's deploy/install.sh.
+# Cisco UMB on this host (cisco-apps' preset gives its name and its address). Written by Cisco UMB's deploy/install.sh.
+shared_login = true

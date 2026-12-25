@@ -1,6 +1,7 @@
 [Unit]
 Description=Cisco UMB (Single Inbox for Cisco Unity Connection with Stalwart mail servers)
-After=network-online.target
+# cisco-apps: the login. Cisco UMB starts without it.
+After=network-online.target cisco-apps.service
 Wants=network-online.target
 
 [Service]
@@ -10,8 +11,6 @@ Group=cisco-umb
 ExecStart=/opt/cisco-umb/venv/bin/cisco-umb --config /etc/cisco-umb/config.toml serve
 Restart=on-failure
 RestartSec=5
-# A restart asked for by the config page (settings saved there) exits with 75: started again.
-RestartForceExitStatus=75
 UMask=0027
 # A hook in progress may finish (uvicorn waits 25 s; Stalwart waits 120 s, then retries the message).
 TimeoutStopSec=30
@@ -23,7 +22,7 @@ RuntimeDirectoryMode=0750
 # /var/lib/cisco-umb: the database (database.path).
 StateDirectory=cisco-umb
 StateDirectoryMode=0700
-# Passwords and keys are set on the config page and kept in the database (0600): no secret file.
+# Passwords and keys are kept in the database (0600): no secret file.
 
 # The host may be small (512 MB and 1 vCPU, say) and shared with Cisco PDM and Cisco PRC: Cisco UMB
 # yields first.
