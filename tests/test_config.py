@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from ciscoumb import config
+from voiceumb import config
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "config.example.toml"
 
@@ -12,8 +12,8 @@ def test_example_config_loads():
     cfg = config.load(EXAMPLE)
     assert cfg.notes == ()
     assert cfg.web.admin_base_url == "https://svc.example.net/umb"
-    assert cfg.web.listen_socket == "/run/cisco-umb/http.sock" and cfg.web.listen_port == 8086
-    assert str(cfg.database.path).replace("\\", "/") == "/var/lib/cisco-umb/cisco-umb.db"
+    assert cfg.web.listen_socket == "/run/voice-umb/http.sock" and cfg.web.listen_port == 8086
+    assert str(cfg.database.path).replace("\\", "/") == "/var/lib/voice-umb/voice-umb.db"
 
 
 def _load(tmp_path, text=""):
@@ -31,7 +31,7 @@ def test_an_empty_file_gives_the_defaults(tmp_path):
 
 
 def test_the_bootstrap_settings_are_the_ones_the_file_may_set(tmp_path):
-    """BOOTSTRAP ("cisco-umb settings" lists it) names every setting of the configuration, and only them."""
+    """BOOTSTRAP ("voice-umb settings" lists it) names every setting of the configuration, and only them."""
     cfg = _load(tmp_path)
     assert set(config.BOOTSTRAP) == {f"{section}.{f.name}" for section in config.SECTIONS
                                      for f in dataclasses.fields(getattr(cfg, section))}
@@ -66,13 +66,13 @@ def test_trusted_proxies_are_normalized(tmp_path):
 
 
 def test_web_checks(tmp_path):
-    cfg = _load(tmp_path, '[web]\nlisten_socket = "/run/cisco-umb/http.sock"\n')
-    assert cfg.web.listen_socket == "/run/cisco-umb/http.sock"
+    cfg = _load(tmp_path, '[web]\nlisten_socket = "/run/voice-umb/http.sock"\n')
+    assert cfg.web.listen_socket == "/run/voice-umb/http.sock"
     with pytest.raises(config.ConfigError, match="absolute path"):
         _load(tmp_path, '[web]\nlisten_socket = "http.sock"\n')
 
 
-def test_what_cisco_apps_sets_now_is_ignored_in_the_file_and_said(tmp_path):
+def test_what_voice_apps_sets_now_is_ignored_in_the_file_and_said(tmp_path):
     """The settings of version 0.1 that every application shares now: the file does not stop the service. Their values are
     not checked either, and never reach a terminal as control characters."""
     cfg = _load(tmp_path, """[cucm]
@@ -88,7 +88,7 @@ admin_refresh_seconds = 5
 login_domain = "example.net"
 """)
     assert cfg.web.admin_base_url == "https://svc.example.net/umb"  # a bootstrap setting: read
-    where = "set on Cisco Apps Administration, for every application of this server"
+    where = "set on Voice Apps Administration, for every application of this server"
     login_domain, others = [n for n in cfg.notes if "login_domain" in n], [n for n in cfg.notes if "login_domain" not in n]
     assert len(others) == 5 and all(where in note and "Remove it from config.toml." in note for note in others)
     assert any("[cucm] section: ignored" in note for note in others)
@@ -107,10 +107,10 @@ def test_the_sections_of_the_other_applications_are_unknown_ones(tmp_path):
 
 # An installed host's bootstrap file, as the installer writes it.
 INSTALLED = """[database]
-path = "/var/lib/cisco-umb/cisco-umb.db"
+path = "/var/lib/voice-umb/voice-umb.db"
 
 [web]
-listen_socket = "/run/cisco-umb/http.sock"
+listen_socket = "/run/voice-umb/http.sock"
 listen_host = "127.0.0.1"
 listen_port = 8086
 trusted_proxies = ["127.0.0.1", "::1"]
@@ -120,6 +120,6 @@ admin_base_url = "https://svc.example.net/umb"
 
 def test_an_installed_hosts_bootstrap_file_loads_with_no_note(tmp_path):
     cfg = _load(tmp_path, INSTALLED)
-    assert cfg.notes == () and cfg.web.listen_socket == "/run/cisco-umb/http.sock"
+    assert cfg.notes == () and cfg.web.listen_socket == "/run/voice-umb/http.sock"
     assert cfg.web.admin_base_url == "https://svc.example.net/umb"
-    assert str(cfg.database.path).replace("\\", "/") == "/var/lib/cisco-umb/cisco-umb.db"
+    assert str(cfg.database.path).replace("\\", "/") == "/var/lib/voice-umb/voice-umb.db"

@@ -10,20 +10,20 @@ import tomllib
 from pathlib import Path
 
 import pytest
-from ciscoapps_client import pages as common_pages
-from ciscoapps_client import web as common_web
-from ciscoapps_client.testing import FakeCiscoApps
 from starlette.testclient import TestClient
+from voiceapps_client import pages as common_pages
+from voiceapps_client import web as common_web
+from voiceapps_client.testing import FakeVoiceApps
 
-from ciscoumb import __version__, cli, config
-from ciscoumb.bridge.config import load_config
-from ciscoumb.config import BOOTSTRAP, OBSOLETE_SECTIONS, OLD_SETTINGS, ConfigError
-from ciscoumb.server import State, create_app
-from ciscoumb.store import Store
 from tests.test_deploy import OWN_FILES, OWN_FOLDERS
+from voiceumb import __version__, cli, config
+from voiceumb.bridge.config import load_config
+from voiceumb.config import BOOTSTRAP, OBSOLETE_SECTIONS, OLD_SETTINGS, ConfigError
+from voiceumb.server import State, create_app
+from voiceumb.store import Store
 
 ROOT = Path(__file__).resolve().parents[1]
-BRIDGE = ROOT / "src" / "ciscoumb" / "bridge"
+BRIDGE = ROOT / "src" / "voiceumb" / "bridge"
 
 
 def document(name: str) -> str:
@@ -86,27 +86,27 @@ def test_the_bridges_settings_are_the_ones_it_reads():
 def test_every_command_is_told():
     subcommands = next(a for a in cli._parser()._actions if a.dest == "command").choices
     told = first_cells(section("docs/use.md", "Commands"))
-    assert sorted(told) == sorted(f"`cisco-umb {name}`" for name in subcommands)
+    assert sorted(told) == sorted(f"`voice-umb {name}`" for name in subcommands)
 
 
 def test_the_checks_answer_as_told(tmp_path, capsys, monkeypatch):
     path = tmp_path / "config.toml"
-    path.write_text(document("config.example.toml").replace("/var/lib/cisco-umb", tmp_path.as_posix()), encoding="utf-8")
-    fake = FakeCiscoApps("cisco-umb", timezone="Europe/Paris")
+    path.write_text(document("config.example.toml").replace("/var/lib/voice-umb", tmp_path.as_posix()), encoding="utf-8")
+    fake = FakeVoiceApps("voice-umb", timezone="Europe/Paris")
     fake.set_cucm(publisher="cucm-pub.example.net")
-    monkeypatch.setattr(cli, "CiscoApps", lambda key: fake.client())
+    monkeypatch.setattr(cli, "VoiceApps", lambda key: fake.client())
     assert cli.main(["-c", str(path), "check"]) == 0
     out = capsys.readouterr().out
     login = next(line for line in out.split("\n") if line.startswith("Login"))
     told = section("docs/setup.md", "Check that it works")
-    assert f"   {login}\n" in told and re.sub(r"\S+:", "/var/lib/cisco-umb/cisco-umb.db:", next(
+    assert f"   {login}\n" in told and re.sub(r"\S+:", "/var/lib/voice-umb/voice-umb.db:", next(
         line for line in out.split("\n") if line.startswith("Database"))) in told
     assert f'"System version: {__version__}"' in told
-    assert f"Cisco Unified Messaging Bridge {__version__} is installed and running." in section("docs/setup.md", "Install")
+    assert f"Unified Messaging Bridge {__version__} is installed and running." in section("docs/setup.md", "Install")
 
     state = State(config.load(path), store=Store(tmp_path / "health.db"), apps=fake.client())
     with TestClient(create_app(state)) as client:
-        for _ in range(500):  # once the service has asked cisco-apps for its settings
+        for _ in range(500):  # once the service has asked voice-apps for its settings
             if (answer := client.get("/health")).json()["ready"]:
                 break
             time.sleep(0.01)
@@ -132,15 +132,15 @@ def test_the_other_messages_told_are_in_the_code():
     code += (Path(common_web.__file__).parent / "__init__.py").read_text(encoding="utf-8")
     for message in (
         "configuration file not found: ", "invalid TOML: ", "cannot open the database ", "cannot create the database folder ",
-        "was created by a newer version of Cisco UMB", "run cisco-umb as the owner of ",
+        "was created by a newer version of UMB", "run voice-umb as the owner of ",
         "The common login of this server does not answer", "HTTPS only.", "Form refused (wrong origin).",
         "Form refused (expired page).", "This page is not available now.", "The requested page does not exist.",
         "An error has occurred", "refused a keep-alive for ", "config page enabled at ",
-        "cisco-apps' settings: CUCM publisher ", "cisco-apps does not answer on ", "cisco-apps answers again on ",
-        "cisco-apps is not installed", "Cisco UMB did not start", "Apache refused Cisco UMB's snippets: they were taken back",
-        "Apache refuses its configuration (not Cisco UMB's snippets: unchanged)", "a ServerAlias of theirs must name ",
-        "the shared login does not answer Cisco UMB", "Cisco UMB is installed for ",
-        "cisco-apps-update failed (above)", "cannot read ",
+        "voice-apps' settings: CUCM publisher ", "voice-apps does not answer on ", "voice-apps answers again on ",
+        "voice-apps is not installed", "UMB did not start", "Apache refused UMB's snippets: they were taken back",
+        "Apache refuses its configuration (not UMB's snippets: unchanged)", "a ServerAlias of theirs must name ",
+        "the shared login does not answer UMB", "UMB is installed for ",
+        "voice-apps-update failed (above)", "cannot read ",
         "sync failed for ", "mailboxes of ", " could not be read: ", "import of message ", "sync of message ",
         "configuration error: ", "user refresh failed: ", " has no Stalwart account yet", " has no inbox or trash folder",
         " is gone, look ", " could not be restored yet", "CUNI subscribe failed, polling only: ", "voice message failed: ",
@@ -168,8 +168,8 @@ def test_the_uninstall_removes_everything_the_installer_writes():
     removed = {word.replace("$site", "svc") for line in commands.split("\n") if line.startswith("rm ")
                for word in line.split("#")[0].split()[2:]}
     assert {*OWN_FILES, *OWN_FOLDERS} <= removed
-    assert "gpasswd -d www-data cisco-umb" in commands and "userdel cisco-umb" in commands
-    assert commands.index("cisco-umb.toml") < commands.index("\ncisco-apps-update ")
+    assert "gpasswd -d www-data voice-umb" in commands and "userdel voice-umb" in commands
+    assert commands.index("voice-umb.toml") < commands.index("\nvoice-apps-update ")
     # And the reference tells where each of them is.
     files = section("docs/reference.md", "Files and folders")
     for path in OWN_FILES:

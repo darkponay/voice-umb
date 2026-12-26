@@ -31,9 +31,9 @@ import urllib.request
 
 from email.message import EmailMessage
 
-from ciscoumb.bridge.httpc import HttpClient
-from ciscoumb.bridge.jmap import JmapClient, JmapError
-from ciscoumb.bridge.mime import KEYWORD
+from voiceumb.bridge.httpc import HttpClient
+from voiceumb.bridge.jmap import JmapClient, JmapError
+from voiceumb.bridge.mime import KEYWORD
 
 from .fake_cuc import FakeCuc
 from .scenarios import ScenarioBase
@@ -245,7 +245,7 @@ class EndToEnd(unittest.TestCase):
             env["PYTHONPATH"] = os.environ["PYTHONPATH"]
         cls.log = open(os.path.join(cls.tmp.name, "bridge.log"), "w+", encoding="utf-8")
         cls.process = subprocess.Popen(
-            [sys.executable, "-m", "ciscoumb.bridge"], env=env, stdout=cls.log, stderr=cls.log
+            [sys.executable, "-m", "voiceumb.bridge"], env=env, stdout=cls.log, stderr=cls.log
         )
         cls.addClassCleanup(cls.stop)
         cls.wait_for(cls.healthy, "bridge did not become healthy")

@@ -6,12 +6,12 @@ from __future__ import annotations
 import os
 import tempfile
 
-from ciscoumb.bridge import audio
-from ciscoumb.bridge.config import Config
-from ciscoumb.bridge.cuc import CucClient
-from ciscoumb.bridge.httpc import HttpClient
-from ciscoumb.bridge.store import Store
-from ciscoumb.bridge.sync import Bridge
+from voiceumb.bridge import audio
+from voiceumb.bridge.config import Config
+from voiceumb.bridge.cuc import CucClient
+from voiceumb.bridge.httpc import HttpClient
+from voiceumb.bridge.store import Store
+from voiceumb.bridge.sync import Bridge
 
 from .fake_cuc import FakeCuc
 

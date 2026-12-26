@@ -3,13 +3,13 @@ requires = ["setuptools>=69"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "cisco-umb"
+name = "voice-umb"
 version = "0.3.0"
 description = "Single Inbox for Cisco Unity Connection with Stalwart mail servers"
 readme = "README.md"
 requires-python = ">=3.11"
-# And cisco-apps' library, ciscoapps_client, not listed here: it is on no package index, so that pip must never
-# look for it there. deploy/install.sh installs it from the host's cisco-apps, a test environment from its clone.
+# And voice-apps' library, voiceapps_client, not listed here: it is on no package index, so that pip must never
+# look for it there. deploy/install.sh installs it from the host's voice-apps, a test environment from its clone.
 dependencies = [
     "starlette>=1.10,<2",
     "uvicorn>=0.34",
@@ -21,13 +21,13 @@ dependencies = [
 test = ["pytest>=8"]
 
 [project.scripts]
-cisco-umb = "ciscoumb.cli:main"
+voice-umb = "voiceumb.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-"ciscoumb.web" = ["templates/help/*.html"]
+"voiceumb.web" = ["templates/help/*.html"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

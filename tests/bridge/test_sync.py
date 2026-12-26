@@ -2,9 +2,9 @@ import threading
 import time
 import unittest
 
-from ciscoumb.bridge.jmap import JmapError
-from ciscoumb.bridge.mime import KEYWORD
-from ciscoumb.bridge.sync import Plan, plan_changes
+from voiceumb.bridge.jmap import JmapError
+from voiceumb.bridge.mime import KEYWORD
+from voiceumb.bridge.sync import Plan, plan_changes
 
 from .fake_mail import FakeMail
 from .scenarios import ScenarioBase

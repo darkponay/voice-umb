@@ -4,18 +4,18 @@ import stat
 
 import pytest
 
-from ciscoumb.store import MIGRATIONS, Store, StoreError
+from voiceumb.store import MIGRATIONS, Store, StoreError
 
 
 @pytest.fixture
 def store(tmp_path):
-    s = Store(tmp_path / "cisco-umb.db")
+    s = Store(tmp_path / "voice-umb.db")
     yield s
     s.close()
 
 
 def test_a_new_database_has_the_tables_of_every_migration(store):
-    """The generic tables only: the settings, the passwords, and what cisco-apps shares. Nothing of a login."""
+    """The generic tables only: the settings, the passwords, and what voice-apps shares. Nothing of a login."""
     db = store._db
     assert db.execute("PRAGMA user_version").fetchone()[0] == len(MIGRATIONS) == 2
     tables = [r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")]
@@ -66,16 +66,16 @@ def test_the_shared_settings_are_one_row_replaced_each_time(store):
 
 
 def test_a_database_of_version_0_1_keeps_everything_but_the_login(tmp_path):
-    """Migration 2, on a database as Cisco UMB 0.1 left it: its login, its CUCM settings and its administrators go, with the
+    """Migration 2, on a database as UMB 0.1 left it: its login, its CUCM settings and its administrators go, with the
     password of its CUCM account; anything else stays."""
-    path = tmp_path / "cisco-umb.db"
+    path = tmp_path / "voice-umb.db"
     db = sqlite3.connect(path)
     db.executescript(MIGRATIONS[0])
     db.execute("PRAGMA user_version = 1")
     at = "2026-12-01T00:00:00+00:00"
     db.executemany("INSERT INTO setting (key, value, set_at, set_by) VALUES (?, ?, ?, 'bjones')", [
         (key, value, at) for key, value in (
-            ("cucm.publisher", '"cucm-pub.example.test"'), ("cucm.api_user", '"cisco-umb-api"'), ("cucm.ca_pem", '"pem"'),
+            ("cucm.publisher", '"cucm-pub.example.test"'), ("cucm.api_user", '"voice-umb-api"'), ("cucm.ca_pem", '"pem"'),
             ("cucm.axl_version", '"15.0"'), ("web.login_domain", '"example.net"'), ("web.timezone", '"Europe/Paris"'),
             ("web.admin_groups", '["G"]'), ("web.admin_users", '["x"]'), ("web.admin_refresh_seconds", "120"),
             ("other.setting", "20"))])
@@ -99,7 +99,7 @@ def test_a_database_of_version_0_1_keeps_everything_but_the_login(tmp_path):
 
 
 def test_reopen_keeps_data(tmp_path):
-    path = tmp_path / "cisco-umb.db"
+    path = tmp_path / "voice-umb.db"
     s = Store(path)
     s.set_settings({"cuc.host": "cuc.example.test"}, secrets={"cuc_password": "pw"})
     s.close()
@@ -148,11 +148,11 @@ def test_database_folder_that_cannot_be_created(tmp_path):
     blocker = tmp_path / "not-a-folder"
     blocker.write_text("")
     with pytest.raises(StoreError, match="cannot create the database folder"):
-        Store(blocker / "cisco-umb.db")
+        Store(blocker / "voice-umb.db")
 
 
-def test_the_database_is_readable_by_cisco_umb_only(tmp_path):
-    path = tmp_path / "cisco-umb.db"
+def test_the_database_is_readable_by_voice_umb_only(tmp_path):
+    path = tmp_path / "voice-umb.db"
     Store(path).close()
     os.chmod(path, 0o644)
     s = Store(path)  # opened again: made private (it holds passwords)
@@ -164,12 +164,12 @@ def test_the_database_is_readable_by_cisco_umb_only(tmp_path):
 
 
 def test_a_database_of_a_newer_version_is_refused_and_left_as_it_is(tmp_path):
-    path = tmp_path / "cisco-umb.db"
+    path = tmp_path / "voice-umb.db"
     Store(path).close()
     db = sqlite3.connect(path)
     db.execute(f"PRAGMA user_version = {len(MIGRATIONS) + 1}")
     db.close()
-    with pytest.raises(StoreError, match="created by a newer version of Cisco UMB"):
+    with pytest.raises(StoreError, match="created by a newer version of UMB"):
         Store(path)
     db = sqlite3.connect(path)
     try:

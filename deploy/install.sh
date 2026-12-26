@@ -1,58 +1,58 @@
 #!/usr/bin/env bash
-# Install or update Cisco UMB on Debian 13, on a host set up by cisco-apps. cisco-apps runs it, from Cisco
-# Apps Administration (Software Upgrades > Install/Upgrade) or its command cisco-apps-install (docs/setup.md,
-# "Install"). By hand, for development, as root, from a copy of the repository:
+# Install or update UMB on Debian 13, on a host set up by voice-apps. voice-apps runs it, from
+# Voice Apps Administration (Software Upgrades > Install/Upgrade) or its command voice-apps-install
+# (docs/setup.md, "Install"). By hand, for development, as root, from a copy of the repository:
 #
 #   bash deploy/install.sh [--dry-run] [--host svc.example.net] [--repo URL]
 #
-# cisco-apps comes first, at level 8 or later (its docs/setup.md, "Install"): it installs every
-# Debian package Cisco UMB needs (Python, git, Apache...), Apache's modules, the host's two sites, CUCM's
+# voice-apps comes first, at level 8 or later (its docs/setup.md, "Install"): it installs every
+# Debian package UMB needs (Python, git, Apache...), Apache's modules, the host's two sites, CUCM's
 # images, and the host's login page, https://<host>/, which every application shares. This script checks it
-# (cisco-apps-update --require) and installs no package itself, then adds only Cisco UMB's own pieces: its
+# (voice-apps-update --require) and installs no package itself, then adds only UMB's own pieces: its
 # system user, its code and service, its bootstrap file, its two Apache snippets in the folders of
-# cisco-apps' sites, and its product file (Cisco UMB then uses the shared login, and "Navigation" lists it).
+# voice-apps' sites, and its product file (UMB then uses the shared login, and "Navigation" lists it).
 #
-# Nothing is asked about this host, and no secret file is needed: its name (cisco-apps-update --host;
-# another one: --host), the login, the administrators, CUCM's settings and the time zone are cisco-apps'.
+# Nothing is asked about this host, and no secret file is needed: its name (voice-apps-update --host;
+# another one: --host), the login, the administrators, CUCM's settings and the time zone are voice-apps'.
 #
-# It copies its own copy of the repository to /opt/cisco-umb/src; run alone, without one, it clones --repo
+# It copies its own copy of the repository to /opt/voice-umb/src; run alone, without one, it clones --repo
 # there, or updates that clone. Each time:
 #   - the host's name is checked before anything is changed: once installed, it is the one of
-#     /etc/cisco-umb/config.toml (web.admin_base_url; another --host is refused);
-#   - /etc/cisco-umb/config.toml is left as it is;
-#   - the systemd unit is replaced by Cisco UMB's (the one it replaces is kept as cisco-umb.service.old;
-#     local changes go in "systemctl edit cisco-umb");
-#   - an Apache snippet or the product file that differs from Cisco UMB's is shown, and replaced (kept as
+#     /etc/voice-umb/config.toml (web.admin_base_url; another --host is refused);
+#   - /etc/voice-umb/config.toml is left as it is;
+#   - the systemd unit is replaced by UMB's (the one it replaces is kept as voice-umb.service.old;
+#     local changes go in "systemctl edit voice-umb");
+#   - an Apache snippet or the product file that differs from UMB's is shown, and replaced (kept as
 #     .bak) unless you say no: the shared login needs them;
-#   - cisco-umb is restarted, apache2 only if Cisco UMB's snippets or www-data's groups changed;
-#   - "cisco-umb check" tells, at the end, whether the shared login answers.
+#   - voice-umb is restarted, apache2 only if UMB's snippets or www-data's groups changed;
+#   - "voice-umb check" tells, at the end, whether the shared login answers.
 #
 # --dry-run: says what each step would do, changes nothing (it may be run as any user).
 
 set -euo pipefail
 
-REPO_URL="https://github.com/darkponay/cisco-umb.git"
-PREFIX=/opt/cisco-umb
+REPO_URL="https://github.com/darkponay/voice-umb.git"
+PREFIX=/opt/voice-umb
 SRC=$PREFIX/src
 VENV=$PREFIX/venv
-STATE=/var/lib/cisco-umb
-ETC=/etc/cisco-umb
+STATE=/var/lib/voice-umb
+ETC=/etc/voice-umb
 CONFIG=$ETC/config.toml
-UNIT=/etc/systemd/system/cisco-umb.service
-SOCKET=/run/cisco-umb/http.sock
+UNIT=/etc/systemd/system/voice-umb.service
+SOCKET=/run/voice-umb/http.sock
 APACHE=/etc/apache2
-# cisco-apps, the host's foundation, and the level of it Cisco UMB relies on (cisco-apps'
-# docs/developers/contract.md, "Levels"): level 8, the pages' kit (its library draws Cisco UMB's pages, with
-# the images of CUCM they use), the shared login (level 6), every Debian package Cisco UMB needs (level 3:
-# git, to clone it, included) and Cisco UMB's preset (its name and its address).
-CISCO_APPS=/usr/local/sbin/cisco-apps-update
-CISCO_APPS_LEVEL=8
-CISCO_APPS_CLIENT=/opt/cisco-apps/src/client   # the library, installed in Cisco UMB's own environment
-APPS=/etc/cisco-apps.d
-PRODUCT=$APPS/cisco-umb.toml             # Cisco UMB's product file: the shared login and its menu
-SITE=""                                  # cisco-apps' sites: $SITE (80) and $SITE-ssl (443), as
-                                         # cisco-apps-update --site names them; set by cisco_apps()
-APPS_HOST=""                             # the host's name, as cisco-apps has it (--host)
+# voice-apps, the host's foundation, and the level of it UMB relies on (voice-apps'
+# docs/developers/contract.md, "Levels"): level 8, the pages' kit (its library draws UMB's pages, with
+# the images of CUCM they use), the shared login (level 6), every Debian package UMB needs (level 3:
+# git, to clone it, included) and UMB's preset (its name and its address).
+VOICE_APPS=/usr/local/sbin/voice-apps-update
+VOICE_APPS_LEVEL=8
+VOICE_APPS_CLIENT=/opt/voice-apps/src/client   # the library, installed in UMB's own environment
+APPS=/etc/voice-apps.d
+PRODUCT=$APPS/voice-umb.toml             # UMB's product file: the shared login and its menu
+SITE=""                                  # voice-apps' sites: $SITE (80) and $SITE-ssl (443), as
+                                         # voice-apps-update --site names them; set by voice_apps()
+APPS_HOST=""                             # the host's name, as voice-apps has it (--host)
 EXAMPLE_HOST_RE='svc\.example\.net'      # the host name written in deploy/apache/*.conf
 EXAMPLE_SITE_RE='\bsvc\b'                # and its sites' name, there too (svc.d/, svc-ssl.d/...)
 
@@ -118,11 +118,11 @@ valid_host() {  # an ASCII host name with at least one dot (the names browsers a
     [[ $1 =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$ ]]
 }
 
-valid_site() {  # the name of cisco-apps' sites (the host's first label)
+valid_site() {  # the name of voice-apps' sites (the host's first label)
     [[ $1 =~ ^[a-z0-9][a-z0-9-]*$ ]]
 }
 
-# ----- 1. the system, cisco-apps and the host's name ----------------------------------
+# ----- 1. the system, voice-apps and the host's name ----------------------------------
 
 check_system() {
     say "Checking the system"
@@ -145,38 +145,38 @@ check_system() {
         fi
     fi
     if [ ! -d /run/systemd/system ]; then
-        [ "$DRY_RUN" = 1 ] || die "systemd is not running here: Cisco UMB runs as a systemd service"
+        [ "$DRY_RUN" = 1 ] || die "systemd is not running here: UMB runs as a systemd service"
         warn "systemd is not running here"
     fi
 }
 
-# cisco-apps: installed first, at the level Cisco UMB relies on (every Debian package it needs: git,
+# voice-apps: installed first, at the level UMB relies on (every Debian package it needs: git,
 # Python 3.11 or later and its venv module, Apache with its modules; the host's two sites with their
 # .d folders, CUCM's images). Without it, or at a lower level, nothing is changed. The name of its
-# sites, where Cisco UMB's snippets go, is the one it gives (never worked out here), and so is its
+# sites, where UMB's snippets go, is the one it gives (never worked out here), and so is its
 # host's name.
-cisco_apps() {
-    say "cisco-apps, the host's foundation (Debian packages, Apache and its sites, CUCM's images): level $CISCO_APPS_LEVEL or later"
-    local version needed="install or upgrade cisco-apps to level $CISCO_APPS_LEVEL (its docs/setup.md, \"Install\", \"Upgrade\")"
-    if [ ! -x "$CISCO_APPS" ]; then
-        [ "$DRY_RUN" = 1 ] || die "cisco-apps is not installed: $needed"
-        warn "$CISCO_APPS is not there: $needed"
+voice_apps() {
+    say "voice-apps, the host's foundation (Debian packages, Apache and its sites, CUCM's images): level $VOICE_APPS_LEVEL or later"
+    local version needed="install or upgrade voice-apps to level $VOICE_APPS_LEVEL (its docs/setup.md, \"Install\", \"Upgrade\")"
+    if [ ! -x "$VOICE_APPS" ]; then
+        [ "$DRY_RUN" = 1 ] || die "voice-apps is not installed: $needed"
+        warn "$VOICE_APPS is not there: $needed"
         note "without --dry-run: it stops here"
         return
     fi
-    version=$("$CISCO_APPS" --version 2>/dev/null | head -n 1 || true)
-    if "$CISCO_APPS" --require "$CISCO_APPS_LEVEL" >/dev/null 2>&1; then
-        note "${version:-cisco-apps}: installed"
+    version=$("$VOICE_APPS" --version 2>/dev/null | head -n 1 || true)
+    if "$VOICE_APPS" --require "$VOICE_APPS_LEVEL" >/dev/null 2>&1; then
+        note "${version:-voice-apps}: installed"
     else
-        [ "$DRY_RUN" = 1 ] || die "Cisco UMB needs cisco-apps level $CISCO_APPS_LEVEL or later, not ${version:-an older one}: $needed"
-        warn "Cisco UMB needs cisco-apps level $CISCO_APPS_LEVEL or later, not ${version:-an older one}: $needed"
+        [ "$DRY_RUN" = 1 ] || die "UMB needs voice-apps level $VOICE_APPS_LEVEL or later, not ${version:-an older one}: $needed"
+        warn "UMB needs voice-apps level $VOICE_APPS_LEVEL or later, not ${version:-an older one}: $needed"
         note "without --dry-run: it stops here"
     fi
-    SITE=$("$CISCO_APPS" --site 2>/dev/null || true)
-    APPS_HOST=$(lower "$("$CISCO_APPS" --host 2>/dev/null || true)")
+    SITE=$("$VOICE_APPS" --site 2>/dev/null || true)
+    APPS_HOST=$(lower "$("$VOICE_APPS" --host 2>/dev/null || true)")
     if ! valid_site "$SITE"; then
-        [ "$DRY_RUN" = 1 ] || die "cisco-apps-update --site names no site ('$SITE'): check cisco-apps' install"
-        warn "cisco-apps-update --site names no site ('$SITE')"
+        [ "$DRY_RUN" = 1 ] || die "voice-apps-update --site names no site ('$SITE'): check voice-apps' install"
+        warn "voice-apps-update --site names no site ('$SITE')"
         SITE=""
         return
     fi
@@ -185,7 +185,7 @@ cisco_apps() {
 
 # The host's name, before anything is changed (the bootstrap file and Apache's snippets are written
 # for it), never asked: once installed, the one of the bootstrap file's web.admin_base_url (another
-# --host is refused); else --host, else cisco-apps' host. Always in lower case.
+# --host is refused); else --host, else voice-apps' host. Always in lower case.
 find_host() {
     say "The host's name"
     local found=""
@@ -201,24 +201,24 @@ find_host() {
     fi
     if [ -n "$found" ]; then
         if [ -n "$HOST" ] && [ "$HOST" != "$found" ]; then
-            die "Cisco UMB is installed for $found (web.admin_base_url in $CONFIG), not $HOST: to move it, edit web.admin_base_url there first"
+            die "UMB is installed for $found (web.admin_base_url in $CONFIG), not $HOST: to move it, edit web.admin_base_url there first"
         fi
         HOST=$found
         note "$HOST (web.admin_base_url in $CONFIG)"
     else
         HOST=${HOST:-$APPS_HOST}
         [ -n "$HOST" ] ||
-            die "no host name: cisco-apps-update --host gives none; give one with --host, e.g. --host svc.example.net"
+            die "no host name: voice-apps-update --host gives none; give one with --host, e.g. --host svc.example.net"
     fi
     valid_host "$HOST" || die "not a full host name: '$HOST' (give one with --host, e.g. --host svc.example.net)"
     if [ -z "$SITE" ]; then
         SITE=${HOST%%.*}
-        note "cisco-apps' sites taken as $SITE and $SITE-ssl (the host's first label) for this dry run"
+        note "voice-apps' sites taken as $SITE and $SITE-ssl (the host's first label) for this dry run"
     fi
     if [ -n "$APPS_HOST" ] && [ "$HOST" != "$APPS_HOST" ]; then
-        warn "cisco-apps' sites $SITE and $SITE-ssl are for $APPS_HOST, Cisco UMB's addresses for $HOST: a ServerAlias of theirs must name $HOST"
+        warn "voice-apps' sites $SITE and $SITE-ssl are for $APPS_HOST, UMB's addresses for $HOST: a ServerAlias of theirs must name $HOST"
     fi
-    note "Cisco UMB's addresses: http://$HOST/umb/hook/<service> and http://$HOST/umb/cuni (Stalwart, Unity Connection),"
+    note "UMB's addresses: http://$HOST/umb/hook/<service> and http://$HOST/umb/cuni (Stalwart, Unity Connection),"
     note "https://$HOST/umb/ (the config page; http://$HOST/umb/ redirects there)"
 }
 
@@ -230,7 +230,7 @@ FROM=clone      # copy: from the repository this script is in; clone: git clone/
 CODE=$SRC       # where the files below are read from (config.example.toml, deploy/...)
 
 find_code() {
-    if [ -f "$CHECKOUT/pyproject.toml" ] && grep -q '^name = "cisco-umb"' "$CHECKOUT/pyproject.toml"; then
+    if [ -f "$CHECKOUT/pyproject.toml" ] && grep -q '^name = "voice-umb"' "$CHECKOUT/pyproject.toml"; then
         FROM=copy
         CODE=$CHECKOUT
     elif [ -z "$REPO_URL" ]; then
@@ -239,11 +239,11 @@ find_code() {
 }
 
 system_user() {
-    say "The cisco-umb system user"
-    if getent passwd cisco-umb >/dev/null 2>&1; then
-        note "cisco-umb exists"
+    say "The voice-umb system user"
+    if getent passwd voice-umb >/dev/null 2>&1; then
+        note "voice-umb exists"
     else
-        run useradd --system --user-group --home-dir "$STATE" --no-create-home --shell /usr/sbin/nologin cisco-umb
+        run useradd --system --user-group --home-dir "$STATE" --no-create-home --shell /usr/sbin/nologin voice-umb
     fi
 }
 
@@ -283,7 +283,7 @@ copy_code() {
         note "would copy $CHECKOUT to $SRC.new with tar"
     else
         # Never the local configuration or data a test checkout may hold (.gitignore): a
-        # config.toml, secrets/, a cisco-umb.db (its secret table holds passwords and keys); and,
+        # config.toml, secrets/, a voice-umb.db (its secret table holds passwords and keys); and,
         # while its files are in the repository, the Docker bridge's .env, data/ and *.sqlite3.
         tar -C "$CHECKOUT" --exclude=.git --exclude=.venv --exclude=__pycache__ --exclude='*.egg-info' \
             --exclude=./build --exclude=./dist --exclude=./config.toml --exclude=./secrets \
@@ -305,19 +305,19 @@ python_env() {
     [ -x "$VENV/bin/python" ] || run python3 -m venv "$VENV"
     # pip builds in $SRC: run from there again (a git clone, updated), setuptools reuses its build/ and
     # never removes a file from it, so a module deleted upstream would stay in the wheel.
-    run rm -rf "$SRC/build" "$CISCO_APPS_CLIENT/build"
-    # cisco-apps' library first, from its folder: it is on no package index.
-    run "$VENV/bin/pip" install --quiet --disable-pip-version-check --upgrade "$CISCO_APPS_CLIENT"
+    run rm -rf "$SRC/build" "$VOICE_APPS_CLIENT/build"
+    # voice-apps' library first, from its folder: it is on no package index.
+    run "$VENV/bin/pip" install --quiet --disable-pip-version-check --upgrade "$VOICE_APPS_CLIENT"
     run "$VENV/bin/pip" install --quiet --disable-pip-version-check --upgrade "$SRC"
-    run ln -sfn "$VENV/bin/cisco-umb" /usr/local/bin/cisco-umb
-    note "the command line: sudo -u cisco-umb cisco-umb ... (as the cisco-umb user)"
+    run ln -sfn "$VENV/bin/voice-umb" /usr/local/bin/voice-umb
+    note "the command line: sudo -u voice-umb voice-umb ... (as the voice-umb user)"
 }
 
 # ----- 3. the database and the bootstrap file ---------------------------------
 
 state_dir() {
-    say "The database folder: $STATE (0700, cisco-umb)"
-    run install -d -m 700 -o cisco-umb -g cisco-umb "$STATE"
+    say "The database folder: $STATE (0700, voice-umb)"
+    run install -d -m 700 -o voice-umb -g voice-umb "$STATE"
 }
 
 # The host, $HOST, is find_host()'s: checked before anything was changed.
@@ -337,30 +337,30 @@ bootstrap_file() {
         sed "s/svc\.example\.net/$HOST/g" "$CODE/config.example.toml"
     } > "$TMP/config.toml"
     note "the database, the socket, and the config page's address: https://$HOST/umb"
-    note "(the login, CUCM's settings and the time zone are cisco-apps')"
-    run install -m 640 -o root -g cisco-umb "$TMP/config.toml" "$CONFIG"
+    note "(the login, CUCM's settings and the time zone are voice-apps')"
+    run install -m 640 -o root -g voice-umb "$TMP/config.toml" "$CONFIG"
 }
 
 # ----- 4. the service -----------------------------------------------------------
 
 service() {
     say "The systemd unit: $UNIT"
-    local unit=$CODE/deploy/systemd/cisco-umb.service
+    local unit=$CODE/deploy/systemd/voice-umb.service
     if [ ! -f "$unit" ]; then
         note "would install $unit (not there yet: the code is cloned first)"
     elif [ -f "$UNIT" ] && cmp -s "$unit" "$UNIT"; then
         note "unchanged"
     else
         if [ -f "$UNIT" ]; then
-            note "replaced by Cisco UMB's version; the old one is kept as $UNIT.old"
-            note "(local changes belong in a drop-in: systemctl edit cisco-umb)"
+            note "replaced by UMB's version; the old one is kept as $UNIT.old"
+            note "(local changes belong in a drop-in: systemctl edit voice-umb)"
             run cp -p "$UNIT" "$UNIT.old"
         fi
         run install -m 644 "$unit" "$UNIT"
     fi
     run systemctl daemon-reload
-    run systemctl enable cisco-umb
-    run systemctl restart cisco-umb
+    run systemctl enable voice-umb
+    run systemctl restart voice-umb
     if [ "$DRY_RUN" = 1 ]; then
         return
     fi
@@ -372,22 +372,22 @@ service() {
         if [ -n "$sock" ]; then
             [ -S "$sock" ] && break
         else
-            systemctl is-active --quiet cisco-umb && break
+            systemctl is-active --quiet voice-umb && break
         fi
         sleep 0.5
     done
-    if { [ -n "$sock" ] && [ ! -S "$sock" ]; } || ! systemctl is-active --quiet cisco-umb; then
-        journalctl -u cisco-umb -n 30 --no-pager || true
-        die "Cisco UMB did not start (above: its last log lines; systemctl status cisco-umb)"
+    if { [ -n "$sock" ] && [ ! -S "$sock" ]; } || ! systemctl is-active --quiet voice-umb; then
+        journalctl -u voice-umb -n 30 --no-pager || true
+        die "UMB did not start (above: its last log lines; systemctl status voice-umb)"
     fi
     note "running, listening on ${sock:-the TCP address of $CONFIG}"
 }
 
-# ----- 5. Apache, and the shared login (cisco-apps) -----------------------------
+# ----- 5. Apache, and the shared login (voice-apps) -----------------------------
 
 PLACED=()         # the files place wrote: "new DEST", or "bak DEST" (DEST.bak: the one it replaced)
 CHANGED=0         # place wrote a file
-GROUP_CHANGED=0   # www-data joined the cisco-umb group
+GROUP_CHANGED=0   # www-data joined the voice-umb group
 
 # place REL DEST: deploy/REL, written for $HOST and $SITE, at DEST; a different DEST is replaced unless
 # the admin says no: nobody could log in with an older one.
@@ -409,7 +409,7 @@ place() {
     elif cmp -s "$new" "$dest"; then
         note "$dest: unchanged"
     else
-        note "$dest differs from Cisco UMB's version:"
+        note "$dest differs from UMB's version:"
         diff -u "$dest" "$new" | sed 's/^/      /' | head -n 80 || true
         if ask "Replace $dest (kept as $dest.bak)?" y; then
             run cp -p "$dest" "$dest.bak"
@@ -417,7 +417,7 @@ place() {
             PLACED+=("bak $dest")
             CHANGED=1
         else
-            warn "$dest: kept as it is; Cisco UMB's login may not work with it"
+            warn "$dest: kept as it is; UMB's login may not work with it"
         fi
     fi
 }
@@ -438,77 +438,77 @@ take_back() {
     PLACED=()
 }
 
-# Only Cisco UMB's own pieces: cisco-apps enabled the modules and the sites, and made their folders.
+# Only UMB's own pieces: voice-apps enabled the modules and the sites, and made their folders.
 apache() {
-    say "Apache: Cisco UMB's snippets in the folders of cisco-apps' sites $SITE (port 80) and $SITE-ssl (port 443)"
+    say "Apache: UMB's snippets in the folders of voice-apps' sites $SITE (port 80) and $SITE-ssl (port 443)"
     local folder
     for folder in "$APACHE/$SITE.d" "$APACHE/$SITE-ssl.d"; do
         if [ ! -d "$folder" ]; then
-            [ "$DRY_RUN" = 1 ] || die "$folder is not there: cisco-apps makes it (its deploy/install.sh)"
-            warn "$folder is not there (cisco-apps makes it): without --dry-run, it stops here"
+            [ "$DRY_RUN" = 1 ] || die "$folder is not there: voice-apps makes it (its deploy/install.sh)"
+            warn "$folder is not there (voice-apps makes it): without --dry-run, it stops here"
         fi
     done
-    if id -nG www-data 2>/dev/null | tr ' ' '\n' | grep -x cisco-umb >/dev/null; then
-        note "www-data is in the cisco-umb group (it opens the socket)"
+    if id -nG www-data 2>/dev/null | tr ' ' '\n' | grep -x voice-umb >/dev/null; then
+        note "www-data is in the voice-umb group (it opens the socket)"
     else
-        run usermod -aG cisco-umb www-data
+        run usermod -aG voice-umb www-data
         GROUP_CHANGED=1
     fi
-    # Cisco UMB's own snippets only: cisco-apps owns Apache, its modules and the host's two sites.
-    place apache/cisco-umb.conf "$APACHE/$SITE.d/cisco-umb.conf"
-    place apache/cisco-umb-ssl.conf "$APACHE/$SITE-ssl.d/cisco-umb-ssl.conf"
+    # UMB's own snippets only: voice-apps owns Apache, its modules and the host's two sites.
+    place apache/voice-umb.conf "$APACHE/$SITE.d/voice-umb.conf"
+    place apache/voice-umb-ssl.conf "$APACHE/$SITE-ssl.d/voice-umb-ssl.conf"
     if [ "$CHANGED" = 0 ] && [ "$GROUP_CHANGED" = 0 ]; then
         note "Apache: nothing changed, not restarted"
         return
     fi
     if ! run apache2ctl configtest; then
-        # Cisco UMB shares this Apache: never leave it a configuration it refuses.
+        # UMB shares this Apache: never leave it a configuration it refuses.
         [ ${#PLACED[@]} -gt 0 ] ||
-            die "Apache refuses its configuration (not Cisco UMB's snippets: unchanged); Apache was not restarted"
+            die "Apache refuses its configuration (not UMB's snippets: unchanged); Apache was not restarted"
         take_back
         run apache2ctl configtest || true
-        die "Apache refused Cisco UMB's snippets: they were taken back, Apache was not restarted"
+        die "Apache refused UMB's snippets: they were taken back, Apache was not restarted"
     fi
     run systemctl restart apache2   # a restart, not a reload: www-data's new group
 }
 
-# Cisco UMB's product file (cisco-apps' docs/developers/contract.md, "The product file"; cisco-apps has Cisco
-# UMB's preset: its name, its address) in cisco-apps' folder, which Cisco UMB never creates; then
-# cisco-apps-update, which opens the login's private socket to Cisco UMB and fetches CUCM's missing images.
+# UMB's product file (voice-apps' docs/developers/contract.md, "The product file"; voice-apps has UMB's
+# preset: its name, its address) in voice-apps' folder, which UMB never creates; then
+# voice-apps-update, which opens the login's private socket to UMB and fetches CUCM's missing images.
 shared_login() {
-    say "The shared login, https://$HOST/: Cisco UMB's product file $PRODUCT"
-    place cisco-apps/cisco-umb.toml "$PRODUCT"
-    if ! run "$CISCO_APPS"; then
-        warn "cisco-apps-update failed (above): nobody may be able to log in to Cisco UMB yet; run $CISCO_APPS once fixed"
+    say "The shared login, https://$HOST/: UMB's product file $PRODUCT"
+    place voice-apps/voice-umb.toml "$PRODUCT"
+    if ! run "$VOICE_APPS"; then
+        warn "voice-apps-update failed (above): nobody may be able to log in to UMB yet; run $VOICE_APPS once fixed"
     fi
 }
 
 # ----- 6. the login answers -------------------------------------------------------
 
-# As Cisco UMB's own user: cisco-apps opens the private socket a few seconds after cisco-apps-update.
+# As UMB's own user: voice-apps opens the private socket a few seconds after voice-apps-update.
 check_login() {
-    say "The shared login, seen from Cisco UMB"
-    local command=("$VENV/bin/cisco-umb" -c "$CONFIG" check) i answer=""
+    say "The shared login, seen from UMB"
+    local command=("$VENV/bin/voice-umb" -c "$CONFIG" check) i answer=""
     if [ "$DRY_RUN" = 1 ]; then
-        printf '    would run: runuser -u cisco-umb --'
+        printf '    would run: runuser -u voice-umb --'
         printf ' %q' "${command[@]}"
         printf '\n'
         return
     fi
     for i in $(seq 1 10); do
-        if answer=$(cd / && runuser -u cisco-umb -- "${command[@]}" 2>&1); then
+        if answer=$(cd / && runuser -u voice-umb -- "${command[@]}" 2>&1); then
             note "it answers"
             return
         fi
         sleep "$CHECK_PAUSE"
     done
     printf '%s\n' "$answer" | sed 's/^/    /'
-    warn "the shared login does not answer Cisco UMB (above): systemctl status cisco-apps"
+    warn "the shared login does not answer UMB (above): systemctl status voice-apps"
 }
 
 main() {
     check_system
-    cisco_apps
+    voice_apps
     find_code
     find_host
     system_user
@@ -523,7 +523,7 @@ main() {
     shared_login
     check_login
     say "Done"
-    note "Log in at https://$HOST/ and choose Cisco Unified Messaging Bridge in Navigation."
+    note "Log in at https://$HOST/ and choose Unified Messaging Bridge in Navigation."
 }
 
 main

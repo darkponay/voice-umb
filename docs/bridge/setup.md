@@ -1,8 +1,8 @@
 # Set up the bridge
 
 This document installs **the bridge**: the Docker container `cuc-bridge`, which synchronizes the voice messages between
-Unity Connection and one Stalwart server. It has no pages. It is not installed by Cisco Apps, and does not need it.
-(The pages, on the server of Cisco Apps: [Set up Cisco UMB](../setup.md).)
+Unity Connection and one Stalwart server. It has no pages. It is not installed by Voice Apps, and does not need it.
+(The pages, on the server of Voice Apps: [Set up UMB](../setup.md).)
 
 ## Before you begin
 
@@ -54,7 +54,7 @@ Create the folder and make it yours, so that `data` and `secrets` belong to you 
 sudo mkdir -p /opt/compose/cuc-bridge && sudo chown "$(id -u):$(id -g)" /opt/compose/cuc-bridge
 ```
 
-Copy the files of [this repository](https://github.com/darkponay/cisco-umb) into it (on GitHub: **Code > Download ZIP**),
+Copy the files of [this repository](https://github.com/darkponay/voice-umb) into it (on GitHub: **Code > Download ZIP**),
 the file `.env.example` included. Then:
 
 ```bash
@@ -107,7 +107,7 @@ It only reads. Leave yourself a voicemail first, so that the message checks run.
 Connection alias.
 
 ```bash
-sudo docker compose run --rm bridge python -m ciscoumb.bridge.check alias
+sudo docker compose run --rm bridge python -m voiceumb.bridge.check alias
 ```
 
 Every check should begin with `OK`, and none with `FAIL`. The attachment line shows the recording format.
@@ -119,7 +119,7 @@ Cisco documents this call without an example. The test changes "Read" on your ne
 another one.
 
 ```bash
-sudo docker compose run --rm bridge python -m ciscoumb.bridge.check alias --toggle-read
+sudo docker compose run --rm bridge python -m voiceumb.bridge.check alias --toggle-read
 ```
 
 The output should end with `OK   Read can be changed through CUMI`, and the lamp should go off, then come back. If it
@@ -232,7 +232,7 @@ In `/opt/compose/cuc-bridge`:
 |---|---|
 | see its state | `curl -s http://192.0.2.14:8787/health` |
 | see its log | `sudo docker compose logs --tail 50 bridge` |
-| check one user | `sudo docker compose run --rm bridge python -m ciscoumb.bridge.check alias` |
+| check one user | `sudo docker compose run --rm bridge python -m voiceumb.bridge.check alias` |
 | apply a change of `.env` | `sudo docker compose up -d` |
 | apply a change of a file of `secrets` | `sudo docker compose restart bridge` |
 | stop it, start it again | `sudo docker compose stop`, `sudo docker compose start` |

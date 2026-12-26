@@ -1,0 +1,2 @@
+# UMB on this host (voice-apps' preset gives its name and its address). Written by UMB's deploy/install.sh.
+shared_login = true

@@ -1,30 +1,30 @@
-# Cisco UMB: the bootstrap file, /etc/cisco-umb/config.toml (or CISCO_UMB_CONFIG / --config).
+# UMB: the bootstrap file, /etc/voice-umb/config.toml (or VOICE_UMB_CONFIG / --config).
 #
-# It holds only what Cisco UMB needs before its database and its config page exist: where
+# It holds only what UMB needs before its database and its config page exist: where
 # the database is, where the service listens, and the config page's own address.
 # deploy/install.sh writes it for this host from config.example.toml, and never overwrites
-# it afterwards. Edit it by hand only to change the config page's address or where Cisco UMB
-# listens (then: systemctl restart cisco-umb).
+# it afterwards. Edit it by hand only to change the config page's address or where UMB
+# listens (then: systemctl restart voice-umb).
 #
-# The login, CUCM's settings and the time zone are cisco-apps', the same for every application of
-# the host (Navigation > Cisco Apps Administration). An older file that still sets them here is
-# accepted: they are ignored ("cisco-umb check" and "cisco-umb settings" name them). No password
+# The login, CUCM's settings and the time zone are voice-apps', the same for every application of
+# the host (Navigation > Voice Apps Administration). An older file that still sets them here is
+# accepted: they are ignored ("voice-umb check" and "voice-umb settings" name them). No password
 # and no secret file.
 
 [database]
-# An absolute path. The database is made to keep passwords and keys too: Cisco UMB makes it readable
+# An absolute path. The database is made to keep passwords and keys too: UMB makes it readable
 # by its own user only (0600); keep its backups as private.
-path = "/var/lib/cisco-umb/cisco-umb.db"
+path = "/var/lib/voice-umb/voice-umb.db"
 
 [web]
 # The service listens on a Unix socket that only Apache can open (recommended on a shared
 # host: no other local program can pretend to be Apache).
-listen_socket = "/run/cisco-umb/http.sock"
+listen_socket = "/run/voice-umb/http.sock"
 # Or, if listen_socket is empty, on this TCP address:
 listen_host = "127.0.0.1"
 listen_port = 8086
 # TCP only: the addresses Apache connects from; the config page refuses every other one.
 trusted_proxies = ["127.0.0.1", "::1"]
 # The config page (HTTPS only). Every form's origin is checked against it. Apache sends these
-# pages to the service's /ui/ path (see deploy/apache/cisco-umb-ssl.conf).
+# pages to the service's /ui/ path (see deploy/apache/voice-umb-ssl.conf).
 admin_base_url = "https://svc.example.net/umb"

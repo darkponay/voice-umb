@@ -5,7 +5,7 @@ from __future__ import annotations
 import email
 import email.policy
 
-from ciscoumb.bridge.jmap import Changes, EmailState, JmapError
+from voiceumb.bridge.jmap import Changes, EmailState, JmapError
 
 
 class FakeMail:

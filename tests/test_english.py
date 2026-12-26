@@ -1,4 +1,4 @@
-"""English everywhere, as in Cisco PDM (the user's choice), except what the users receive: the
+"""English everywhere, as in PDM (the user's choice), except what the users receive: the
 config site, the command line and the jobs' messages are written in English in the code and the
 templates, without a translation layer. Only the end-user texts have other languages (the emails
 and the answers to email to voicemail, in each user's Unity Connection language): um/texts.py,
@@ -13,20 +13,20 @@ from pathlib import Path
 import jinja2
 from jinja2 import nodes
 
-SRC = Path(__file__).resolve().parents[1] / "src" / "ciscoumb"
+SRC = Path(__file__).resolve().parents[1] / "src" / "voiceumb"
 TEMPLATES = SRC / "web" / "templates"
 # What the translation layer marked texts with, in the code and the templates.
 MARKERS = {"_", "N_", "gettext", "ngettext", "npgettext", "pgettext", "page_language"}
 # The one module with texts in several languages: what the users receive.
 END_USER_TEXTS = "um/texts.py"
 LANGUAGES = {"en", "fr", "de", "es"}
-# The bridge set aside (src/ciscoumb/bridge/, removed with its modules): its emails' texts.
+# The bridge set aside (src/voiceumb/bridge/, removed with its modules): its emails' texts.
 SET_ASIDE = {"bridge/mime.py"}
 
 
 def test_the_translation_layer_is_gone():
-    assert importlib.util.find_spec("ciscoumb.locale") is None  # the catalogs
-    assert importlib.util.find_spec("ciscoumb.i18n") is None
+    assert importlib.util.find_spec("voiceumb.locale") is None  # the catalogs
+    assert importlib.util.find_spec("voiceumb.i18n") is None
     assert not (SRC / "locale").exists() and not (SRC / "i18n.py").exists()
 
 

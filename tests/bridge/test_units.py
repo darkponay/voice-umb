@@ -16,13 +16,13 @@ import urllib.request
 from email import message_from_bytes, policy
 from unittest import mock
 
-from ciscoumb.bridge import audio
-from ciscoumb.bridge import hook as hook_module
-from ciscoumb.bridge import web as web_module
-from ciscoumb.bridge.check import check
-from ciscoumb.bridge.config import Config, ConfigError, load_config
-from ciscoumb.bridge.cuc import CucClient, CucMessage, CucUser, message_key, parse_message
-from ciscoumb.bridge.cuni import (
+from voiceumb.bridge import audio
+from voiceumb.bridge import hook as hook_module
+from voiceumb.bridge import web as web_module
+from voiceumb.bridge.check import check
+from voiceumb.bridge.config import Config, ConfigError, load_config
+from voiceumb.bridge.cuc import CucClient, CucMessage, CucUser, message_key, parse_message
+from voiceumb.bridge.cuni import (
     CuniError,
     Subscriber,
     check_soap_response,
@@ -30,13 +30,13 @@ from ciscoumb.bridge.cuni import (
     subscribe,
     subscribe_envelope,
 )
-from ciscoumb.bridge.hook import MtaHook, find_wav
-from ciscoumb.bridge.httpc import HttpClient, HttpError
-from ciscoumb.bridge.jmap import CUC_HEADER, EmailState, JmapClient
-from ciscoumb.bridge.mime import caller_label, format_duration, render
-from ciscoumb.bridge.store import Store
-from ciscoumb.bridge.sync import Bridge
-from ciscoumb.bridge.web import build_server
+from voiceumb.bridge.hook import MtaHook, find_wav
+from voiceumb.bridge.httpc import HttpClient, HttpError
+from voiceumb.bridge.jmap import CUC_HEADER, EmailState, JmapClient
+from voiceumb.bridge.mime import caller_label, format_duration, render
+from voiceumb.bridge.store import Store
+from voiceumb.bridge.sync import Bridge
+from voiceumb.bridge.web import build_server
 
 from .fake_cuc import FakeCuc, mulaw_wav
 from .fake_mail import FakeMail
@@ -720,7 +720,7 @@ class HookTests(unittest.TestCase):
         data = bytearray(pcm_wav(8000, 1, 1, 8))
         data[24:28] = (1).to_bytes(4, "little")  # 8000 samples at 1 Hz
         data[28:32] = (1).to_bytes(4, "little")
-        with mock.patch("ciscoumb.bridge.audio.to_mulaw_8k") as convert:
+        with mock.patch("voiceumb.bridge.audio.to_mulaw_8k") as convert:
             reply = self.hook.handle(hook_payload(bytes(data)))
         self.assertEqual(reply["response"]["status"], 550)
         self.assertIn("10 minutes", reply["response"]["message"])
@@ -730,7 +730,7 @@ class HookTests(unittest.TestCase):
         data = bytearray(mulaw_wav(1))
         data[24:28] = (1).to_bytes(4, "little")
         data[34:36] = (16).to_bytes(2, "little")
-        with mock.patch("ciscoumb.bridge.audio.to_mulaw_8k") as convert:
+        with mock.patch("voiceumb.bridge.audio.to_mulaw_8k") as convert:
             reply = self.hook.handle(hook_payload(bytes(data)))
         self.assertEqual(reply["response"]["status"], 550)
         convert.assert_not_called()
@@ -743,8 +743,8 @@ class HookTests(unittest.TestCase):
     def test_waiting_for_a_turn_stops_at_the_budget(self):
         self.assertTrue(hook_module._conversion.acquire(blocking=False))
         self.addCleanup(hook_module._conversion.release)
-        with mock.patch("ciscoumb.bridge.hook.SEND_BUDGET_SECONDS", 0.05), mock.patch(
-            "ciscoumb.bridge.audio.to_mulaw_8k"
+        with mock.patch("voiceumb.bridge.hook.SEND_BUDGET_SECONDS", 0.05), mock.patch(
+            "voiceumb.bridge.audio.to_mulaw_8k"
         ) as convert:
             reply = self.hook.handle(hook_payload(pcm_wav()))
         self.assertEqual(reply["response"]["status"], 451)
@@ -756,15 +756,15 @@ class HookTests(unittest.TestCase):
         self.assertEqual(reply["response"]["status"], 451)
 
     def test_oversized_file_is_refused_before_decoding(self):
-        with mock.patch("ciscoumb.bridge.hook.MAX_WAV_BYTES", 1000), mock.patch(
-            "ciscoumb.bridge.audio.to_mulaw_8k"
+        with mock.patch("voiceumb.bridge.hook.MAX_WAV_BYTES", 1000), mock.patch(
+            "voiceumb.bridge.audio.to_mulaw_8k"
         ) as convert:
             reply = self.hook.handle(hook_payload(pcm_wav()))
         self.assertIn("MB", reply["response"]["message"])
         convert.assert_not_called()
 
     def test_sender_is_checked_before_any_decoding(self):
-        with mock.patch("ciscoumb.bridge.audio.to_mulaw_8k") as convert:
+        with mock.patch("voiceumb.bridge.audio.to_mulaw_8k") as convert:
             reply = self.hook.handle(hook_payload(pcm_wav(), login="stranger@d.test"))
         self.assertEqual(reply["action"], "reject")
         convert.assert_not_called()
@@ -779,7 +779,7 @@ class HookTests(unittest.TestCase):
             patcher.start().return_value = monotonic
             original(handler, query, body)
 
-        patcher = mock.patch("ciscoumb.bridge.hook.time.monotonic")
+        patcher = mock.patch("voiceumb.bridge.hook.time.monotonic")
         self.server._send_message = spend_the_budget
         reply = self.hook.handle(
             hook_payload(pcm_wav(), "voicemail+1002@d.test, voicemail+1003@d.test")
@@ -788,7 +788,7 @@ class HookTests(unittest.TestCase):
         self.assertEqual(len(self.server.sent), 1)
 
     def test_unexpected_error_still_answers_the_sender(self):
-        with mock.patch("ciscoumb.bridge.hook.find_wav", side_effect=RuntimeError("boom")):
+        with mock.patch("voiceumb.bridge.hook.find_wav", side_effect=RuntimeError("boom")):
             reply = self.hook.handle(hook_payload(pcm_wav()))
         self.assertEqual(reply["response"]["status"], 451)
         self.assertNotIn("boom", reply["response"]["message"])
@@ -896,7 +896,7 @@ class WebTests(unittest.TestCase):
         self.assertEqual(len(self.cuc.sent), 1)
 
     def test_oversized_hook_request_gets_a_readable_rejection(self):
-        with mock.patch("ciscoumb.bridge.web.MAX_HOOK_BYTES", 10):
+        with mock.patch("voiceumb.bridge.web.MAX_HOOK_BYTES", 10):
             status, reply = self.post("/hook", b"x" * 5000, {"X-Bridge-Token": "hook-secret"})
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(reply)["response"]["status"], 552)
@@ -904,14 +904,14 @@ class WebTests(unittest.TestCase):
     def test_large_requests_take_turns(self):
         self.assertTrue(web_module._large_request.acquire(blocking=False))
         self.addCleanup(web_module._large_request.release)
-        with mock.patch("ciscoumb.bridge.web.LARGE_HOOK_BYTES", 10):
+        with mock.patch("voiceumb.bridge.web.LARGE_HOOK_BYTES", 10):
             status, reply = self.post("/hook", b"x" * 5000, {"X-Bridge-Token": "hook-secret"})
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(reply)["response"]["status"], 451)
 
     def test_a_large_request_gives_its_turn_back(self):
         body = json.dumps(hook_payload(pcm_wav(), "bob@d.test", envelope=["bob@d.test"])).encode()
-        with mock.patch("ciscoumb.bridge.web.LARGE_HOOK_BYTES", 10):
+        with mock.patch("voiceumb.bridge.web.LARGE_HOOK_BYTES", 10):
             for _ in range(2):
                 reply = self.post("/hook", body, {"X-Bridge-Token": "hook-secret"})[1]
                 self.assertEqual(json.loads(reply), {"action": "accept"})
@@ -920,7 +920,7 @@ class WebTests(unittest.TestCase):
         self.assertEqual(self.post("/hook", b"[1]", {"X-Bridge-Token": "hook-secret"})[0], 400)
 
     def test_trickling_client_is_cut_off(self):
-        with mock.patch("ciscoumb.bridge.web.CONNECTION_SECONDS", 0.3):
+        with mock.patch("voiceumb.bridge.web.CONNECTION_SECONDS", 0.3):
             with socket.create_connection(self.server.server_address, timeout=5) as client:
                 client.sendall(b"G")
                 self.assertEqual(client.recv(10), b"")

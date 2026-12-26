@@ -1,4 +1,4 @@
-"""The command line: cisco-umb settings (the bootstrap file's, and where the others are set), cisco-umb check (the common
+"""The command line: voice-umb settings (the bootstrap file's, and where the others are set), voice-umb check (the common
 login and the database), and the service's start."""
 
 import argparse
@@ -12,22 +12,22 @@ from pathlib import Path
 
 import pytest
 import uvicorn
-from ciscoapps_client.testing import PUBLISHER, FakeCiscoApps
+from voiceapps_client.testing import PUBLISHER, FakeVoiceApps
 
-from ciscoumb import cli, config
-from ciscoumb import server as server_module
-from ciscoumb.config import BOOTSTRAP
+from voiceumb import cli, config
+from voiceumb import server as server_module
+from voiceumb.config import BOOTSTRAP
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "config.example.toml"
 URL = "https://svc.example.test/umb"
 
 
 class FakeContext(cli.Context):
-    """The commands' context, with a stand-in for cisco-apps (`fake`)."""
+    """The commands' context, with a stand-in for voice-apps (`fake`)."""
 
     def __init__(self, cfg, fake=None):
         super().__init__(cfg)
-        self.fake = fake or FakeCiscoApps("cisco-umb")
+        self.fake = fake or FakeVoiceApps("voice-umb")
         self._apps = self.fake.client()
 
 
@@ -51,7 +51,7 @@ def config_file(tmp_path, web="", extra=""):
     """A bootstrap file as the installer writes it, with `web` more in its [web] section, and `extra` at its end."""
     path = tmp_path / "config.toml"
     path.write_text(f"""[database]
-path = "{(tmp_path / 'cisco-umb.db').as_posix()}"
+path = "{(tmp_path / 'voice-umb.db').as_posix()}"
 [web]
 listen_socket = ""
 admin_base_url = "{URL}"
@@ -65,7 +65,7 @@ def main(capsys, *argv):
     return status, out, err
 
 
-# A file of version 0.1 that sets what cisco-apps sets now.
+# A file of version 0.1 that sets what voice-apps sets now.
 OLD_WEB = 'timezone = "Europe/Paris"\nlogin_domain = "example.net"\n'
 OLD_CUCM = '[cucm]\npublisher = "old-pub.example.test"\n'
 
@@ -78,9 +78,9 @@ def test_main_reports_config_errors(tmp_path, capsys):
 
 
 def test_a_database_that_cannot_be_used_is_an_error_not_a_traceback(tmp_path, capsys, monkeypatch):
-    monkeypatch.setattr(cli, "CiscoApps", lambda key: FakeCiscoApps(key).client())
+    monkeypatch.setattr(cli, "VoiceApps", lambda key: FakeVoiceApps(key).client())
     path = config_file(tmp_path)
-    (tmp_path / "cisco-umb.db").write_text("not a database, " * 100, encoding="utf-8")
+    (tmp_path / "voice-umb.db").write_text("not a database, " * 100, encoding="utf-8")
     status, _, err = main(capsys, "-c", str(path), "check")
     assert status == 2 and err.startswith("error: ") and "database" in err
 
@@ -88,8 +88,8 @@ def test_a_database_that_cannot_be_used_is_an_error_not_a_traceback(tmp_path, ca
 def test_the_commands_are_the_ones_the_help_lists():
     parser = cli._parser()
     for name, func in (("settings", cli.cmd_settings), ("check", cli.cmd_check), ("serve", None)):
-        assert f"cisco-umb {name}" in cli.__doc__ and parser.parse_args([name]).func is func
-    for gone in ("setup-code", "admins"):  # the login, the setup and the administrators are cisco-apps'
+        assert f"voice-umb {name}" in cli.__doc__ and parser.parse_args([name]).func is func
+    for gone in ("setup-code", "admins"):  # the login, the setup and the administrators are voice-apps'
         assert gone not in cli.__doc__
         with pytest.raises(SystemExit):
             parser.parse_args([gone])
@@ -98,10 +98,10 @@ def test_the_commands_are_the_ones_the_help_lists():
 def test_the_help_never_cuts_the_commands_name(monkeypatch):
     monkeypatch.setenv("COLUMNS", "60")
     text = cli._parser().format_help()
-    assert not re.search(r"cisco-\n", text) and "‑" not in text and "/etc/cisco-umb/config.toml" in text
+    assert not re.search(r"voice-\n", text) and "‑" not in text and "/etc/voice-umb/config.toml" in text
 
 
-# ----- cisco-umb settings ------------------------------------------------------------------
+# ----- voice-umb settings ------------------------------------------------------------------
 
 
 def test_settings_lists_the_files_settings_and_says_where_the_others_are(tmp_path, capsys):
@@ -113,12 +113,12 @@ def test_settings_lists_the_files_settings_and_says_where_the_others_are(tmp_pat
     assert list(lines) == list(BOOTSTRAP)
     assert lines["web.admin_base_url"] == f'"{URL}"' and lines["web.listen_socket"] == '""'
     assert lines["web.listen_port"] == "8086" and lines["web.trusted_proxies"] == '["127.0.0.1", "::1"]'
-    assert out.rstrip().endswith("the time zone: cisco-apps (Navigation > Cisco Apps Administration).")
-    assert not (tmp_path / "cisco-umb.db").exists()  # the file alone is read, nothing created
+    assert out.rstrip().endswith("the time zone: voice-apps (Navigation > Voice Apps Administration).")
+    assert not (tmp_path / "voice-umb.db").exists()  # the file alone is read, nothing created
 
 
 def test_settings_and_check_name_what_the_file_still_sets(tmp_path, capsys, monkeypatch):
-    monkeypatch.setattr(cli, "CiscoApps", lambda key: FakeCiscoApps(key).client())
+    monkeypatch.setattr(cli, "VoiceApps", lambda key: FakeVoiceApps(key).client())
     path = config_file(tmp_path, OLD_WEB, OLD_CUCM)
     for command in ("settings", "check"):
         status, out, err = main(capsys, "-c", str(path), command)
@@ -135,7 +135,7 @@ def test_settings_values_never_reach_the_terminal_as_control_characters(tmp_path
     assert not any(c in text for c in "\x1b\x07\x9b") and "\\u001b" in text and "\\x9b" in text
 
 
-# ----- cisco-umb check -----------------------------------------------------
+# ----- voice-umb check -----------------------------------------------------
 
 
 def test_check_says_whether_the_common_login_answers(tmp_path, capsys):
@@ -143,26 +143,26 @@ def test_check_says_whether_the_common_login_answers(tmp_path, capsys):
     ctx.fake.timezone = "Europe/Paris"
     assert run(cli.cmd_check, cfg, ctx) == 0
     out = capsys.readouterr().out
-    assert ("Login          cisco-apps answers on /run/cisco-apps.d/cisco-umb/apps.sock: CUCM publisher "
+    assert ("Login          voice-apps answers on /run/voice-apps.d/voice-umb/apps.sock: CUCM publisher "
             f"{PUBLISHER}, time zone Europe/Paris\n") in out
     assert f"Database       {tmp_path / 'db'}: OK\n" in out
 
     cfg, ctx = make(tmp_path)
-    ctx.fake.set_cucm(publisher="")  # cisco-apps' own setup is not done yet
+    ctx.fake.set_cucm(publisher="")  # voice-apps' own setup is not done yet
     assert run(cli.cmd_check, cfg, ctx) == 0
     assert "CUCM publisher not set up yet, time zone the server's" in capsys.readouterr().out
 
 
-def test_check_fails_when_cisco_apps_does_not_answer(tmp_path, capsys):
+def test_check_fails_when_voice_apps_does_not_answer(tmp_path, capsys):
     cfg, ctx = make(tmp_path)
     ctx.fake.down = True
     assert run(cli.cmd_check, cfg, ctx) == 1
     out = capsys.readouterr().out
-    assert "does not answer on /run/cisco-apps.d/cisco-umb/apps.sock: nobody can log in (systemctl status cisco-apps)" in out
+    assert "does not answer on /run/voice-apps.d/voice-umb/apps.sock: nobody can log in (systemctl status voice-apps)" in out
     assert "Database " in out  # the rest is checked all the same
 
 
-# ----- cisco-umb serve -----------------------------------------------------
+# ----- voice-umb serve -----------------------------------------------------
 
 
 def served(monkeypatch):
@@ -193,7 +193,7 @@ def test_serve_builds_the_pages_and_says_what_the_file_still_sets(tmp_path, monk
             assert cli.serve(cli.load_config(path)) == 0
     finally:
         asyncio.run(built["state"].aclose())
-    assert built["state"].apps.key == "cisco-umb" and built["admin"].base == URL
+    assert built["state"].apps.key == "voice-umb" and built["admin"].base == URL
     assert (built["config"].host, built["config"].port) == ("127.0.0.1", 8086) and built["config"].uds is None
     assert "config.toml still has a [cucm] section: ignored" in caplog.text
     assert "config.toml still sets web.timezone" in caplog.text and "config.toml still sets web.login_domain" in caplog.text
@@ -221,14 +221,14 @@ def test_refuse_root_only_for_a_database_of_another_user(tmp_path, monkeypatch, 
     real_stat = Path.stat
     monkeypatch.setattr(Path, "stat", lambda self, *a, **k: Stat() if self == owned else real_stat(self, *a, **k))
     with pytest.raises(config.ConfigError, match="not as root"):
-        cli.refuse_root(owned / "cisco-umb.db")
-    cli.refuse_root(tmp_path / "missing" / "cisco-umb.db")  # not there yet: nothing to spoil
+        cli.refuse_root(owned / "voice-umb.db")
+    cli.refuse_root(tmp_path / "missing" / "voice-umb.db")  # not there yet: nothing to spoil
     # Every command, before it opens anything.
     path = tmp_path / "c.toml"
-    path.write_text(f'[database]\npath = "{(owned / "cisco-umb.db").as_posix()}"\n', encoding="utf-8")
+    path.write_text(f'[database]\npath = "{(owned / "voice-umb.db").as_posix()}"\n', encoding="utf-8")
     for command in ("settings", "check", "serve"):
         status, _, err = main(capsys, "-c", str(path), command)
-        assert status == 2 and "sudo -u cisco-umb cisco-umb" in err, command
+        assert status == 2 and "sudo -u voice-umb voice-umb" in err, command
     assert list(owned.iterdir()) == []
 
 

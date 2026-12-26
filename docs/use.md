@@ -1,4 +1,4 @@
-# Use Cisco UMB
+# Use UMB
 
 - **The application**: [its pages](#the-pages) and [its commands](#commands), for the administrators. It does not
   synchronize voice messages yet.
@@ -7,9 +7,8 @@
 
 ## The pages
 
-Open `https://svc.example.net/umb/`, or choose "Cisco Unified Messaging Bridge" in **Navigation**, then **Go**. The
-login is
-[the one of every application of the server](https://github.com/darkponay/cisco-apps/blob/main/docs/use.md#the-login).
+Open `https://svc.example.net/umb/`, or choose "Unified Messaging Bridge" in **Navigation**, then **Go**. The login is
+[the one of every application of the server](https://github.com/darkponay/voice-apps/blob/main/docs/use.md#the-login).
 The pages look and work like CUCM's own administration pages, in English. Each page has its help: **Help > This Page**.
 
 | Menu | What it is for |
@@ -19,7 +18,7 @@ The pages look and work like CUCM's own administration pages, in English. Each p
 
 **Help** is the only menu: no page sets anything yet.
 
-- To change the administrators, the connection to CUCM or the time zone, choose "Cisco Apps Administration" in
+- To change the administrators, the connection to CUCM or the time zone, choose "Voice Apps Administration" in
   **Navigation**: they are the same for every application.
 - **Logout**, at the top right, logs you out of every application.
 - If the About page shows a previous login that is not yours, tell another administrator: somebody else may know your
@@ -59,20 +58,20 @@ The exact rules (secure messages, Outlook, delays): [reference](reference.md#wha
 
 ## Commands
 
-The application's. Run them on the server as the user `cisco-umb`. As root, they refuse: a file of the database that
+The application's. Run them on the server as the user `voice-umb`. As root, they refuse: a file of the database that
 belongs to root could stop the service.
 
 ```bash
-sudo -u cisco-umb cisco-umb check
+sudo -u voice-umb voice-umb check
 ```
 
-An alias makes it shorter: `alias cisco-umb='sudo -u cisco-umb cisco-umb'`
+An alias makes it shorter: `alias voice-umb='sudo -u voice-umb voice-umb'`
 
 | Command | What it does |
 |---|---|
-| `cisco-umb check` | tests the login (Cisco Apps) and the database; ends with 1 when the login does not answer |
-| `cisco-umb settings` | lists the settings of the configuration file, and says where the others are |
-| `cisco-umb serve` | the service itself: systemd runs it |
+| `voice-umb check` | tests the login (Voice Apps) and the database; ends with 1 when the login does not answer |
+| `voice-umb settings` | lists the settings of the configuration file, and says where the others are |
+| `voice-umb serve` | the service itself: systemd runs it |
 
 - `-c FILE`, before the command, names another configuration file, and `-v` shows more messages.
 - A command ends with 2 when the configuration file or the database cannot be used. It says why.

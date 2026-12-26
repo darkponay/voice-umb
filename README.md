@@ -1,22 +1,22 @@
-# Cisco UMB
+# UMB
 
-**Cisco Unified Messaging Bridge**: Cisco UMB synchronizes voice messages between Cisco Unity Connection and the
-users' Stalwart mailboxes.
+**Unified Messaging Bridge**: UMB synchronizes voice messages between Cisco Unity Connection and the users' Stalwart
+mailboxes.
 
 Not a Cisco product.
 
 ## What it is for
 
 Cisco Unity Connection can put each user's voice messages in their mailbox. Cisco calls it Single Inbox, and it works
-with Exchange, Office 365 or Google only. Cisco UMB does it with a Stalwart mail server: the users read, delete and
-restore their voice messages as emails, and the lamp of their phone follows.
+with Exchange, Office 365 or Google only. UMB does it with a Stalwart mail server: the users read, delete and restore
+their voice messages as emails, and the lamp of their phone follows.
 
-Cisco UMB has two parts today. Both are in this repository, and each one runs without the other:
+UMB has two parts today. Both are in this repository, and each one runs without the other:
 
 | Part | What it does | Where it runs |
 |---|---|---|
 | **The bridge** (`cuc-bridge`) | It synchronizes the voice messages. It has no pages | A Docker container, on the mail server for instance |
-| **The application** (`cisco-umb`) | A login, an About page and an online help. **It does not synchronize anything yet** | The server of Cisco Apps |
+| **The application** (`voice-umb`) | A login, an About page and an online help. **It does not synchronize anything yet** | The server of Voice Apps |
 
 To have the voice messages in the mailboxes, [set up the bridge](docs/bridge/setup.md).
 
@@ -55,13 +55,13 @@ The bridge
                    (messages, lamp)                   (Docker)          (mailboxes)
 
 The application
-  administrator's browser ── HTTPS ── Apache ── Cisco UMB ── Cisco Apps (login, time zone) ── CUCM
+  administrator's browser ── HTTPS ── Apache ── UMB ── Voice Apps (login, time zone) ── CUCM
 ```
 
 The bridge looks at each mailbox every 10 seconds, and at Unity Connection every minute. It compares both with the last
 state they agreed on, and copies what changed. (JMAP is Stalwart's protocol for the programs that read mail.)
 
-The application is installed by [Cisco Apps](https://github.com/darkponay/cisco-apps), next to the other applications of
+The application is installed by [Voice Apps](https://github.com/darkponay/voice-apps), next to the other applications of
 the same server, and shares their login page and their menu.
 
 ## Documentation
@@ -81,6 +81,6 @@ The pages have their own help: **Help > Contents**, and **Help > This Page**.
 
 ## Status
 
-> Cisco UMB 0.3.0. The application has its login, its About page and its help; it does not synchronize anything yet, and
-> its installation was not tested on a real server. The bridge does synchronize: it ran with a real Unity Connection 15
-> and a real Stalwart server, for one user. See [what was not tested](docs/develop.md#not-tested).
+> UMB 0.3.0. The application has its login, its About page and its help; it does not synchronize anything yet, and its
+> installation was not tested on a real server. The bridge does synchronize: it ran with a real Unity Connection 15 and
+> a real Stalwart server, for one user. See [what was not tested](docs/develop.md#not-tested).

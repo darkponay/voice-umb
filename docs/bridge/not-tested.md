@@ -1,7 +1,7 @@
 # The bridge: what was and was not tested
 
 This document is about **the bridge**, the Docker container that synchronizes the voice messages
-([Set up the bridge](setup.md)). It has nothing on the pages that Cisco Apps installs.
+([Set up the bridge](setup.md)). It has nothing on the pages that Voice Apps installs.
 
 Steps 1 to 9 of [its installation](setup.md) ran on real servers, Unity Connection 15 and Stalwart, for one user. One part
 did not: restoring an email from Trash, and following what Outlook does to an email it moves. CUCM was not touched, but

@@ -1,50 +1,51 @@
 """The config page (administrators only): the host's common login, CSRF, the header, the menus. What every application does
-alike (who may see a page, Logout, the inactivity box, how a page looks) is tested with the library, in cisco-apps; here,
-that Cisco UMB uses it."""
+alike (who may see a page, Logout, the inactivity box, how a page looks) is tested with the library, in voice-apps; here,
+that UMB uses it."""
 
 import dataclasses
+import re
 
 import pytest
-from ciscoapps_client import COOKIE
-from ciscoapps_client.reading import read
-from ciscoapps_client.testing import APPS, PUBLISHER, FakeCiscoApps
-from ciscoapps_client.web import SMALL_BODY
 from starlette.testclient import TestClient
+from voiceapps_client import COOKIE
+from voiceapps_client.reading import read
+from voiceapps_client.testing import APPS, PUBLISHER, FakeVoiceApps
+from voiceapps_client.web import SMALL_BODY
 
-from ciscoumb import config
-from ciscoumb.server import State, create_app
-from ciscoumb.store import Store
-from ciscoumb.web.views import AdminViews
 from tests.test_cli import EXAMPLE
+from voiceumb import config
+from voiceumb.server import State, create_app
+from voiceumb.store import Store
+from voiceumb.web.views import AdminViews
 
 SITE = "https://testserver"
 BASE = f"{SITE}/ui"
 ORIGIN = {"Origin": SITE}
-LOGIN = f"{SITE}/?app=cisco-umb"  # the host's login page, Cisco UMB chosen
+LOGIN = f"{SITE}/?app=voice-umb"  # the host's login page, UMB chosen
 PERSON = {"Accept": "text/html"}  # a browser that opens a page: a refusal is one too; for a program, a line of text
 
 
 def make_state(tmp_path, socket=True, fake=None):
-    """Cisco UMB's state, from the example file: its database in `tmp_path`, listening on the socket (Apache's way in) or on
+    """UMB's state, from the example file: its database in `tmp_path`, listening on the socket (Apache's way in) or on
     TCP; its config page at BASE."""
     cfg = config.load(EXAMPLE)
     cfg = dataclasses.replace(cfg, web=dataclasses.replace(
-        cfg.web, listen_socket="/run/cisco-umb/http.sock" if socket else "", admin_base_url=BASE))
-    fake = fake or FakeCiscoApps("cisco-umb")
+        cfg.web, listen_socket="/run/voice-umb/http.sock" if socket else "", admin_base_url=BASE))
+    fake = fake or FakeVoiceApps("voice-umb")
     return State(cfg, store=Store(tmp_path / "db"), apps=fake.client())
 
 
 def browser(app, fake):
     """A browser behind Apache's HTTPS site; login() gives it a session of `fake`."""
-    client = TestClient(app, base_url=SITE, headers={"X-Cisco-Umb-Https": "1"}, follow_redirects=False)
+    client = TestClient(app, base_url=SITE, headers={"X-Voice-Umb-Https": "1"}, follow_redirects=False)
     client.fake = fake
     return client
 
 
 @pytest.fixture
 def web(tmp_path):
-    """(the browser, the state, the stand-in for cisco-apps, the views)"""
-    fake = FakeCiscoApps("cisco-umb")
+    """(the browser, the state, the stand-in for voice-apps, the views)"""
+    fake = FakeVoiceApps("voice-umb")
     state = make_state(tmp_path, fake=fake)
     admin = AdminViews(state)
     yield browser(create_app(state, run_jobs=False, admin=admin), fake), state, fake, admin
@@ -52,7 +53,7 @@ def web(tmp_path):
 
 
 def login(client, user="bjones", name="Bob Jones", **more):
-    """Somebody logs in on the host's login page, and lands on Cisco UMB's home page."""
+    """Somebody logs in on the host's login page, and lands on UMB's home page."""
     if COOKIE in client.cookies:
         client.cookies.delete(COOKIE)
     client.cookies.set(COOKIE, client.fake.log_in(user, name, **more), domain="testserver.local", path="/")
@@ -71,13 +72,13 @@ def test_plain_http_is_refused(web):
     client, *_ = web
     login(client)
     for path in ("/ui/", "/ui", "/ui/about", "/ui/help/", "/ui/help/login", "/ui/go", "/ui/session"):
-        assert client.get(path, headers={"X-Cisco-Umb-Https": ""}).status_code == 403, path
+        assert client.get(path, headers={"X-Voice-Umb-Https": ""}).status_code == 403, path
 
 
 def test_https_header_is_trusted_only_from_the_socket_or_a_proxy(tmp_path):
     state = make_state(tmp_path, socket=False)
     app = create_app(state, run_jobs=False, admin=AdminViews(state))
-    headers = {"X-Cisco-Umb-Https": "1"}
+    headers = {"X-Voice-Umb-Https": "1"}
     outsider = TestClient(app, base_url=SITE, client=("192.0.2.9", 5000), follow_redirects=False)
     assert outsider.get("/ui/about", headers=headers).status_code == 403
     proxy = TestClient(app, base_url=SITE, client=("127.0.0.1", 5000), follow_redirects=False)
@@ -99,7 +100,7 @@ def test_the_login_is_the_hosts(web):
     assert home.status_code == 200 and read(home).root.first(class_="cuesHeaderTextBold").text == "bjones"
     assert "frame-ancestors 'none'" in home.headers["content-security-policy"]
     assert home.headers["cache-control"] == "no-store"
-    # No page asks for a password of CUCM, and nothing of the login is Cisco UMB's.
+    # No page asks for a password of CUCM, and nothing of the login is UMB's.
     assert 'type="password"' not in home.text and client.post("/ui/login", headers=ORIGIN).status_code == 405
     # Logged out in another application of the host: here too, at the next click.
     fake.logins.clear()
@@ -113,7 +114,7 @@ def test_an_administrator_no_more_loses_access_at_the_next_click(web):
     assert client.get("/ui/about").headers["location"] == f"{LOGIN}&ended=1"
 
 
-def test_while_cisco_apps_does_not_answer_the_pages_say_so(web):
+def test_while_voice_apps_does_not_answer_the_pages_say_so(web):
     client, _, fake, _ = web
     login(client)
     fake.down = True
@@ -133,7 +134,7 @@ def test_the_login_the_wizard_and_the_settings_of_version_0_1_are_gone(web):
 
 
 def test_go_opens_no_other_page_than_about(web):
-    """Related Links: Cisco UMB's pages have none yet. A name that is not theirs, or an address, leads nowhere else."""
+    """Related Links: UMB's pages have none yet. A name that is not theirs, or an address, leads nowhere else."""
     client, *_ = web
     for name in ("", "?to=ccmadmin", "?to=/help/", "?to=https://evil.example/"):
         assert client.get(f"/ui/go{name}").headers["location"] == f"{BASE}/about", name
@@ -173,19 +174,19 @@ def test_logout_ends_the_session_everywhere(web):
     assert client.get("/ui/about").headers["location"].startswith(LOGIN)
 
 
-def test_the_files_of_the_pages_are_at_cisco_umbs_address(web):
+def test_the_files_of_the_pages_are_at_voice_umbs_address(web):
     """The style sheet and the scripts of the kit, named with their version: a new one is not hidden by the browser's copy.
-    CUCM's favicon, at Cisco UMB's address like its other images."""
+    CUCM's favicon, at UMB's address like its other images."""
     client, *_ = web
     root = read(login(client)).root
     (sheet,) = [n.attrs["href"] for n in root.all("link", rel="stylesheet")]
     scripts = [n.attrs["src"] for n in root.all("script")]
-    assert sheet.startswith(f"{BASE}/static/ciscoapps.css?v=")
-    assert sorted(s.split("?")[0] for s in scripts) == [f"{BASE}/static/ciscoapps.js", f"{BASE}/static/idle.js"]
+    assert sheet.startswith(f"{BASE}/static/voiceapps.css?v=")
+    assert sorted(s.split("?")[0] for s in scripts) == [f"{BASE}/static/idle.js", f"{BASE}/static/voiceapps.js"]
     for address in (sheet, *scripts):
         assert client.get(address.removeprefix(SITE)).status_code == 200, address
     assert root.first("link", rel="icon").attrs["href"] == f"{BASE}/static/cucm/favicon.ico"
-    assert client.get("/ui/static/cisco-umb.css").status_code == 404  # its own sheet, before the kit
+    assert client.get("/ui/static/voice-umb.css").status_code == 404  # its own sheet, before the kit
 
 
 def test_admin_url_must_be_https(tmp_path):
@@ -238,25 +239,25 @@ def test_a_person_gets_a_page_for_a_refusal(web, monkeypatch):
     assert refusal(client.post("/ui/logout", data={"csrf": "nope"}, headers={**ORIGIN, **PERSON}), 403) == (
         denied, f"Form refused (expired page). {back}")
     # An error of the program: nothing of it is told.
-    monkeypatch.setattr("ciscoumb.web.views.system", lambda: 1 / 0)
+    monkeypatch.setattr("voiceumb.web.views.system", lambda: 1 / 0)
     quiet = TestClient(create_app(admin.state, run_jobs=False, admin=admin), base_url=SITE, follow_redirects=False,
-                       headers={"X-Cisco-Umb-Https": "1"}, cookies={COOKIE: fake.log_in()}, raise_server_exceptions=False)
+                       headers={"X-Voice-Umb-Https": "1"}, cookies={COOKIE: fake.log_in()}, raise_server_exceptions=False)
     assert refusal(quiet.get("/ui/about", headers=PERSON), 500) == ("An error has occurred", back)
     assert quiet.get("/ui/about").text == "An error has occurred"
 
 
 def test_the_hook_and_cuni_never_meet_the_login(web, monkeypatch):
-    """What port 80 passes on (deploy/apache/cisco-umb.conf): Unity Connection and Stalwart log in nowhere and follow no
+    """What port 80 passes on (deploy/apache/voice-umb.conf): Unity Connection and Stalwart log in nowhere and follow no
     redirect. Their pages come with a later phase; until then the service answers 404, as version 0.1, and neither asks
-    cisco-apps who it is nor sends to the login page."""
+    voice-apps who it is nor sends to the login page."""
     client, _, _, admin = web
 
     async def asked(*args, **kwargs):
-        raise AssertionError("cisco-apps was asked")
+        raise AssertionError("voice-apps was asked")
 
     monkeypatch.setattr(admin.apps, "session", asked)
     for path in ("/cuni", "/hook/example"):
-        response = client.post(path, content=b"{}", headers={"X-Cisco-Umb-Https": ""})  # port 80: no marker
+        response = client.post(path, content=b"{}", headers={"X-Voice-Umb-Https": ""})  # port 80: no marker
         assert response.status_code == 404 and "location" not in response.headers, path
         assert "set-cookie" not in response.headers, path
 
@@ -264,9 +265,9 @@ def test_the_hook_and_cuni_never_meet_the_login(web, monkeypatch):
 # ----- the frame of the pages: images, navigation, header, menus --------------------------------
 
 
-def test_cisco_umb_serves_no_cucm_image_apache_does(web):
+def test_voice_umb_serves_no_cucm_image_apache_does(web):
     """The pages name CUCM's images under <web.admin_base_url>/static/cucm/, which Apache serves from
-    cisco-apps' folder (deploy/apache/cisco-umb-ssl.conf): Cisco UMB itself has no such route, and
+    voice-apps' folder (deploy/apache/voice-umb-ssl.conf): UMB itself has no such route, and
     never asks CUCM for them."""
     client, _, _, admin = web
     login(client)
@@ -276,22 +277,22 @@ def test_cisco_umb_serves_no_cucm_image_apache_does(web):
 
 
 def test_the_navigation_menu_is_the_one_of_every_application(web):
-    """The applications of the host, Cisco Apps Administration, then CUCM's; "Go" asks cisco-apps."""
+    """The applications of the host, Voice Apps Administration, then CUCM's; "Go" asks voice-apps."""
     client, *_ = web
     home = login(client)
     header = read(home).root.first("header")
-    assert header.first(class_="cuesHeaderTitleLogo").text == "Cisco Unified Messaging Bridge"
+    assert header.first(class_="cuesHeaderTitleLogo").text == "Unified Messaging Bridge"
     jump = header.first("form", id="navJump")
-    assert (jump.attrs["method"], jump.attrs["action"]) == ("get", f"{SITE}/cisco-apps/go")
+    assert (jump.attrs["method"], jump.attrs["action"]) == ("get", f"{SITE}/voice-apps/go")
     assert [(o.attrs["value"], o.text) for o in jump.all("option")] == [(a["key"], a["name"]) for a in APPS]
-    assert [o.attrs["value"] for o in jump.all("option", selected=True)] == ["cisco-umb"]
+    assert [o.attrs["value"] for o in jump.all("option", selected=True)] == ["voice-umb"]
     # Browsers check the menu's form redirect against form-action: CUCM's origin, and only it, is allowed.
     assert f"form-action 'self' https://{PUBLISHER}:8443;" in home.headers["content-security-policy"]
 
 
 def test_the_only_menu_is_help(web):
-    """CUCM's order: Help last; each item a noun that opens its page. Cisco UMB sets nothing on its pages yet: the login,
-    CUCM, the administrators and the time zone are on Cisco Apps Administration."""
+    """CUCM's order: Help last; each item a noun that opens its page. UMB sets nothing on its pages yet: the login,
+    CUCM, the administrators and the time zone are on Voice Apps Administration."""
     client, *_ = web
     page = read(login(client))
     assert page.menus == {"Help": [
@@ -309,7 +310,7 @@ def test_pages_have_no_inline_style_nor_script(web):
     client, *_ = web
     response = login(client)
     policy = response.headers["content-security-policy"]
-    assert f"script-src {BASE}/static/idle.js {BASE}/static/ciscoapps.js;" in policy and "style-src 'self';" in policy
+    assert f"script-src {BASE}/static/idle.js {BASE}/static/voiceapps.js;" in policy and "style-src 'self';" in policy
     for path in ("/ui/about", "/ui/help/", "/ui/help/overview"):
         root = read(client.get(path)).root
         assert not [n for n in root.all() if "style" in n.attrs or any(name.startswith("on") for name in n.attrs)], path
@@ -328,7 +329,7 @@ def test_the_inactivity_box_is_on_every_page(web):
     assert kept.json()["idle_left"] == 1800 and session.uses == uses + 1
 
 
-def test_times_are_shown_with_the_time_zone_of_cisco_apps(web):
+def test_times_are_shown_with_the_time_zone_of_voice_apps(web):
     client, _, fake, admin = web
     fake.timezone = "Europe/Paris"
     before = ("2026-11-19T16:30:05+00:00", "192.0.2.7")
@@ -341,8 +342,8 @@ def test_times_are_shown_with_the_time_zone_of_cisco_apps(web):
     assert "2026" in client.get("/ui/about").text and admin._zone() is None
 
 
-def test_the_pages_carry_cisco_umbs_names_only(web):
-    """The names of Cisco UMB: outside "Navigation", no page names another application, its paths or its marker."""
+def test_the_pages_carry_voice_umbs_names_only(web):
+    """The names of UMB: outside "Navigation", no page names another application, its paths or its marker."""
     client, *_ = web
     login(client)
     for path in ("/ui/about", "/ui/help/", "/ui/help/overview", "/ui/help/login"):
@@ -350,6 +351,7 @@ def test_the_pages_carry_cisco_umbs_names_only(web):
         if '<select id="appNav"' in text:  # not in the help's window
             before, menu = text.split('<select id="appNav"', 1)
             text = before + menu.split("</select>", 1)[1]
-        for old in ("Cisco PDM", "Phone Directories", "cisco-pdm", "/pdm", "Pdm-Https", "RisPort", "Cisco PRC", "cisco-prc",
-                    "/prc", "Cisco CLM", "cisco-clm", "/clm", "Cisco STM", "/stm"):
-            assert old not in text, (path, old)
+        for other in ("Phone Directories", "voice-pdm", "/pdm", "Pdm-Https", "RisPort", "Phone Remote", "voice-prc", "/prc",
+                      "Certificate Lifecycle", "voice-clm", "/clm", "SIP Trunk", "voice-stm", "/stm"):
+            assert other not in text, (path, other)
+        assert not re.search(r"\b(PDM|PRC|CLM|STM)\b", text), path  # whole words: a token may hold these letters
