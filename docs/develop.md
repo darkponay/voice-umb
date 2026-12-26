@@ -34,13 +34,13 @@ On Windows, the same with `.venv\Scripts\` in place of `.venv/bin/`.
 
 ## The code
 
-The pages follow
-[Cisco Apps' rules for pages](https://github.com/darkponay/cisco-apps/blob/main/docs/developers/pages.md), and the
-installation [its contract](https://github.com/darkponay/cisco-apps/blob/main/docs/developers/contract.md). The login,
-the header, the logout and the end of a session are Cisco Apps' library, `ciscoapps_client`.
+Cisco Apps' library, `ciscoapps_client`, draws the pages and does the login, the logout and the end of a session.
+Cisco UMB gives it data, and has no style sheet and no script. How to make a page:
+[Cisco Apps' rules for pages](https://github.com/darkponay/cisco-apps/blob/main/docs/developers/pages.md). The
+installation follows [its contract](https://github.com/darkponay/cisco-apps/blob/main/docs/developers/contract.md).
 
-The settings pages and the installer are nearly the same code in Cisco PDM, Cisco UMB, Cisco PRC, Cisco CLM and Cisco
-STM: a correction made in one belongs in the others too.
+The installer is nearly the same code in Cisco PDM, Cisco UMB, Cisco PRC, Cisco CLM and Cisco STM: a correction made in
+one belongs in the others too.
 
 The application:
 
@@ -50,9 +50,8 @@ The application:
 | `config.py`, `net.py` | reads and checks `config.toml`, and the IP addresses in it |
 | `server.py` | the service: `/health`, and Cisco Apps' settings when they change |
 | `store.py` | the database. It has tables for settings and passwords, which no page fills yet |
-| `web/views.py`, `web/templates/` | the pages |
-| `web/onlinehelp.py`, `web/templates/help/` | the About page and the online help, one template per topic |
-| `web/theme.py` | the list of CUCM's images that the pages use |
+| `web/views.py` | the pages: today the About page, and the table of contents of the online help |
+| `web/templates/help/` | the online help, one template per topic |
 
 `deploy/` has the installer, the systemd service, the two Apache files and the product file.
 

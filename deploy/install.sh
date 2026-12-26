@@ -5,7 +5,7 @@
 #
 #   bash deploy/install.sh [--dry-run] [--host svc.example.net] [--repo URL]
 #
-# cisco-apps comes first, at level 7 or later (its docs/setup.md, "Install"): it installs every
+# cisco-apps comes first, at level 8 or later (its docs/setup.md, "Install"): it installs every
 # Debian package Cisco UMB needs (Python, git, Apache...), Apache's modules, the host's two sites, CUCM's
 # images, and the host's login page, https://<host>/, which every application shares. This script checks it
 # (cisco-apps-update --require) and installs no package itself, then adds only Cisco UMB's own pieces: its
@@ -42,11 +42,11 @@ UNIT=/etc/systemd/system/cisco-umb.service
 SOCKET=/run/cisco-umb/http.sock
 APACHE=/etc/apache2
 # cisco-apps, the host's foundation, and the level of it Cisco UMB relies on (cisco-apps'
-# docs/developers/contract.md, "Levels"): level 7, the shared login (level 6) and the library with the pages'
-# common parts, every Debian package Cisco UMB needs (level 3: git, to clone it, included) and Cisco UMB's
-# preset (its name and its address).
+# docs/developers/contract.md, "Levels"): level 8, the pages' kit (its library draws Cisco UMB's pages, with
+# the images of CUCM they use), the shared login (level 6), every Debian package Cisco UMB needs (level 3:
+# git, to clone it, included) and Cisco UMB's preset (its name and its address).
 CISCO_APPS=/usr/local/sbin/cisco-apps-update
-CISCO_APPS_LEVEL=7
+CISCO_APPS_LEVEL=8
 CISCO_APPS_CLIENT=/opt/cisco-apps/src/client   # the library, installed in Cisco UMB's own environment
 APPS=/etc/cisco-apps.d
 PRODUCT=$APPS/cisco-umb.toml             # Cisco UMB's product file: the shared login and its menu

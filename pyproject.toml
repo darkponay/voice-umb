@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cisco-umb"
-version = "0.2.1"
+version = "0.3.0"
 description = "Single Inbox for Cisco Unity Connection with Stalwart mail servers"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -27,7 +27,7 @@ cisco-umb = "ciscoumb.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-"ciscoumb.web" = ["templates/*.html", "templates/help/*.html", "static/*.css"]
+"ciscoumb.web" = ["templates/help/*.html"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

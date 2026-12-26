@@ -209,8 +209,8 @@ The bridge:
 
 Cisco Apps runs `deploy/install.sh`, as root. In this order:
 
-1. It stops before any change if the server does not run Debian 13, or if Cisco Apps is missing or older than level 7
-   (`cisco-apps-update --require 7`).
+1. It stops before any change if the server does not run Debian 13, or if Cisco Apps is missing or older than level 8
+   (`cisco-apps-update --require 8`).
 2. It creates the system user `cisco-umb`.
 3. It copies the code to `/opt/cisco-umb/src`. It installs Cisco Apps' library and Cisco UMB in `/opt/cisco-umb/venv`:
    their Python libraries come from PyPI. It links `/usr/local/bin/cisco-umb`.

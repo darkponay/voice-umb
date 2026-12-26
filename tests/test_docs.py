@@ -10,6 +10,7 @@ import tomllib
 from pathlib import Path
 
 import pytest
+from ciscoapps_client import pages as common_pages
 from ciscoapps_client import web as common_web
 from ciscoapps_client.testing import FakeCiscoApps
 from starlette.testclient import TestClient
@@ -127,13 +128,14 @@ def test_the_configurations_errors_are_the_ones_told(said, data):
 def test_the_other_messages_told_are_in_the_code():
     text = document("docs/troubleshoot.md")
     code = "\n".join(p.read_text(encoding="utf-8") for p in [*(ROOT / "src").rglob("*.py"), ROOT / "deploy" / "install.sh"])
-    code += Path(common_web.__file__).read_text(encoding="utf-8")
+    code += "".join(Path(module.__file__).read_text(encoding="utf-8") for module in (common_web, common_pages))
     code += (Path(common_web.__file__).parent / "__init__.py").read_text(encoding="utf-8")
     for message in (
         "configuration file not found: ", "invalid TOML: ", "cannot open the database ", "cannot create the database folder ",
         "was created by a newer version of Cisco UMB", "run cisco-umb as the owner of ",
         "The common login of this server does not answer", "HTTPS only.", "Form refused (wrong origin).",
-        "Form refused (expired page).", "refused a keep-alive for ", "config page enabled at ",
+        "Form refused (expired page).", "This page is not available now.", "The requested page does not exist.",
+        "An error has occurred", "refused a keep-alive for ", "config page enabled at ",
         "cisco-apps' settings: CUCM publisher ", "cisco-apps does not answer on ", "cisco-apps answers again on ",
         "cisco-apps is not installed", "Cisco UMB did not start", "Apache refused Cisco UMB's snippets: they were taken back",
         "Apache refuses its configuration (not Cisco UMB's snippets: unchanged)", "a ServerAlias of theirs must name ",

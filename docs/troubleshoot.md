@@ -29,6 +29,9 @@ runs.
 
 ## The pages do not open
 
+A refused page has a heading, for example "This page is not available now." Search for the sentence under it, or for
+the heading when there is no sentence.
+
 | What you see | Why | What to do |
 |---|---|---|
 | The browser finds nothing at `https://svc.example.net/` | Apache or the server is stopped | `apache2ctl configtest`, then `systemctl restart apache2` |
@@ -38,8 +41,10 @@ runs.
 | "cisco-umb is not among the applications of this server now" | Cisco UMB was installed or upgraded a moment ago, or its product file, `/etc/cisco-apps.d/cisco-umb.toml`, is missing or wrong | Wait a minute. If it stays, install it again, with the same link |
 | "HTTPS only." | The request did not come through Cisco UMB's Apache file for HTTPS, or that file was changed. Or Cisco UMB listens on a TCP address, and Apache's address is not in [`web.trusted_proxies`](reference.md#configuration-file) | Open `https://svc.example.net/umb/`. If it stays, install it again, with the same link |
 | "Form refused (wrong origin)." | The address in the browser is not the one of `web.admin_base_url`: another name, or the IP address | Open the pages with the server's exact name: `cisco-apps-update --host` prints it |
-| "Form refused (expired page)." when you log out | The page was opened before your last login | Load the page again |
+| "Form refused (expired page)." when you log out | The page was opened before your last login | "click here", on this page, opens the About page: log out there |
 | "The rights cannot be checked: the list of administrators could not be read from CUCM for 15 minutes" | CUCM does not answer Cisco Apps. Your session is still there | [Cisco Apps' table on CUCM](https://github.com/darkponay/cisco-apps/blob/main/docs/troubleshoot.md#cucm) |
+| "The requested page does not exist." | The address is not one of Cisco UMB's: an old bookmark, for example | "click here", on this page, opens the About page |
+| "An error has occurred" | Cisco UMB made a mistake: its log says which one | `journalctl -u cisco-umb -n 50 --no-pager`. Load the page again; if it stays, `systemctl restart cisco-umb` |
 | "Not Found" at `/umb/` | `web.admin_base_url` is empty in `/etc/cisco-umb/config.toml`: there are no pages then | [Set it](reference.md#configuration-file), then `systemctl restart cisco-umb` |
 | Your password is refused, nobody can log in | The login page is Cisco Apps' | [Its own table](https://github.com/darkponay/cisco-apps/blob/main/docs/troubleshoot.md#nobody-can-log-in) |
 | CUCM's images are missing | They are Cisco Apps' | [Its own table](https://github.com/darkponay/cisco-apps/blob/main/docs/troubleshoot.md#images-of-cucm) |
@@ -128,7 +133,7 @@ installation, `WARNING:` what is still to be done.
 
 | What you see | Why | What to do |
 |---|---|---|
-| "... needs cisco-apps level 7: upgrade Cisco Apps first.", "cisco-apps is not installed", "Cisco UMB needs cisco-apps level 7 or later" | Cisco Apps is missing, or too old. Nothing was changed | [Upgrade Cisco Apps](https://github.com/darkponay/cisco-apps/blob/main/docs/setup.md#upgrade), then install Cisco UMB again |
+| "... needs cisco-apps level 8: upgrade Cisco Apps first.", "cisco-apps is not installed", "Cisco UMB needs cisco-apps level 8 or later" | Cisco Apps is missing, or too old. Nothing was changed | [Upgrade Cisco Apps](https://github.com/darkponay/cisco-apps/blob/main/docs/setup.md#upgrade), then install Cisco UMB again |
 | "Cisco UMB is installed for ... (web.admin_base_url in ...), not ...: to move it, edit web.admin_base_url there first" | The installer was run by hand with another `--host` | Leave `--host` out. To change the name: [Configuration file](reference.md#configuration-file) |
 | An error of `pip` | The server cannot download the Python libraries from PyPI | Let it reach `pypi.org` and `files.pythonhosted.org`, port 443, then install again |
 | "Cisco UMB did not start (above: its last log lines; systemctl status cisco-umb)" | The service stops by itself. The lines above this message say why | [The service does not start](#the-service-does-not-start) |

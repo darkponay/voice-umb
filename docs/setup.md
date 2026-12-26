@@ -10,7 +10,7 @@ in their place.
 ## Before you begin
 
 - Cisco Apps is installed on the server and set up:
-  https://github.com/darkponay/cisco-apps, version 1.2.0 or later (its
+  https://github.com/darkponay/cisco-apps, version 1.3.0 or later (its
   [Set up](https://github.com/darkponay/cisco-apps/blob/main/docs/setup.md)).
 - Nothing else: no account in CUCM, Unity Connection or Stalwart, and no port to open.
 
@@ -22,7 +22,7 @@ in their place.
    `https://github.com/darkponay/cisco-umb`
 
 3. The page says what it found. Click **Install**, and wait for "Installation Status" to say "Installation successful:
-   Cisco Unified Messaging Bridge 0.2.1 is installed and running." (with the version you install). You may leave the
+   Cisco Unified Messaging Bridge 0.3.0 is installed and running." (with the version you install). You may leave the
    page meanwhile: the installation goes on.
 
 The first installation restarts Apache: every application of the server is unreachable for a few seconds.
@@ -43,7 +43,7 @@ The application has no setting to make. Open `https://svc.example.net/`, choose 
 
 ## Check that it works
 
-1. The About page shows "System version: 0.2.1".
+1. The About page shows "System version: 0.3.0".
 2. On the server, as root:
 
    ```bash

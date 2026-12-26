@@ -22,6 +22,7 @@ from pathlib import Path
 
 import uvicorn
 from ciscoapps_client import COOKIE
+from ciscoapps_client.reading import read
 from ciscoapps_client.testing import PUBLISHER, FakeCiscoApps
 from starlette.testclient import TestClient
 
@@ -123,12 +124,13 @@ def test_a_fresh_install_from_the_installers_file_to_an_administrator_on_the_con
         client.cookies.set(COOKIE, cookies[0], domain=HOST, path="/")
         about = client.get("/ui/about")
         assert about.status_code == 200 and "Cisco Unified Messaging Bridge" in words(about)
-        assert "<b>Jeanne Dupont</b>" in about.text
+        assert read(about).root.first(class_="cuesHeaderTextBold").text == "jdupont"
         assert "last logged in to this server on Tuesday, December 1, 2026 9:00 AM CET, from 192.0.2.7" in words(about)
         for path in ("/ui/help/", "/ui/help/overview", "/ui/help/login"):
             assert client.get(path).status_code == 200, path
-        csrf = re.search(r'name="csrf" value="([^"]+)"', about.text).group(1)
-        assert client.post("/ui/logout", data={"csrf": csrf}, headers=ORIGIN).headers["location"] == LOGIN
+        _method, address, fields = read(about).form("logoutForm")
+        assert address == f"{BASE}/logout"
+        assert client.post("/ui/logout", data=dict(fields), headers=ORIGIN).headers["location"] == LOGIN
         assert client.get("/ui/about").headers["location"].startswith(LOGIN) and not fake.logins
 
     served(monkeypatch, first_day)

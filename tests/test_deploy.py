@@ -1,6 +1,6 @@
 """The installer (deploy/install.sh), the bootstrap file it writes (config.example.toml), the
 systemd unit, the two Apache snippets and the product file (the shared login): Cisco PDM's
-checks, and the cisco-apps contract (cisco-apps' docs/developers/contract.md, level 7):
+checks, and the cisco-apps contract (cisco-apps' docs/developers/contract.md, level 8):
 cisco-apps owns every Debian package, Apache, its modules, the host's two sites and CUCM's images;
 Cisco UMB's installer requires it, installs no package, takes the sites' name and the host's from it
 (cisco-apps-update --site, --host), checks the host before any change, adds only its own snippets (in
@@ -20,11 +20,10 @@ from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
 import pytest
-from ciscoapps_client import COOKIE
+from ciscoapps_client import COOKIE, pages
 
 from ciscoumb import config as config_mod
 from ciscoumb.config import BOOTSTRAP
-from ciscoumb.web import theme
 
 ROOT = Path(__file__).resolve().parents[1]
 DEPLOY = ROOT / "deploy"
@@ -41,8 +40,8 @@ WEB = ROOT / "src" / "ciscoumb" / "web"
 # What cisco-apps provides at each level in /var/www/cisco-apps/cucm/ (its docs/developers/contract.md, "CUCM's
 # images"; its bin/cisco-apps-update, CUCM_IMAGES): levels 2 (Cisco PRC's preset), 3 (the Debian packages), 4 and 5
 # (the presets of Cisco CLM and Cisco STM), 6 (the shared login) and 7 (the pages' common parts) add no
-# image. A page that needs another image needs the cisco-apps level that adds it: add that level's names
-# here, and raise CISCO_APPS_LEVEL in deploy/install.sh.
+# image, 8 those of the pages' kit. A page that needs another image needs the cisco-apps level that adds it:
+# add that level's names here, and raise CISCO_APPS_LEVEL in deploy/install.sh.
 LEVEL_1_IMAGES = frozenset({
     "HeaderBegLTR.gif", "HeaderMidLTR.gif", "HeaderEndLTR.gif", "ciscoLogo12pxMargin.gif", "down-arrow.gif",
     "menuItemBg.gif", "toolbarGradient.gif", "Save24.gif", "RowDelete24.gif", "Delete24.gif", "New24.gif",
@@ -50,7 +49,12 @@ LEVEL_1_IMAGES = frozenset({
     "SortAscending16.gif", "RowSelectAll24.gif", "Unlock24.gif", "Play24.gif", "masthead.jpg",
     "directory_number.gif", "favicon.ico", "ciscologo.gif",
 })
-CISCO_APPS_IMAGES = {level: LEVEL_1_IMAGES for level in range(1, 8)}
+LEVEL_8_IMAGES = LEVEL_1_IMAGES | {
+    "Next24.gif", "Copy24.gif", "Reset24.gif", "Restart24.gif", "appconf24.gif", "RowClearAll24.gif",
+    "ResetFacDefaults24T.gif", "Refresh24.gif", "Submit24.gif", "Deploy24T.gif", "SortDescending16.gif",
+    "FirstOn.gif", "PrevOn.gif", "NextOn.gif", "LastOn.gif", "wait.gif", "Add16T.gif", "Subtract16T.gif",
+}
+CISCO_APPS_IMAGES = {**{level: LEVEL_1_IMAGES for level in range(1, 8)}, 8: LEVEL_8_IMAGES}
 BASH = shutil.which("bash")
 needs_bash = pytest.mark.skipif(BASH is None, reason="no bash here")
 
@@ -187,7 +191,7 @@ def function(script: str, name: str) -> str:
 def test_the_installer_requires_cisco_apps_first_and_checks_the_login_last():
     script = INSTALL.read_text(encoding="utf-8")
     lines = script.split("\n")
-    assert "CISCO_APPS=/usr/local/sbin/cisco-apps-update" in lines and "CISCO_APPS_LEVEL=7" in lines
+    assert "CISCO_APPS=/usr/local/sbin/cisco-apps-update" in lines and "CISCO_APPS_LEVEL=8" in lines
     assert "APPS=/etc/cisco-apps.d" in lines
     assert any(line.startswith("PRODUCT=$APPS/cisco-umb.toml ") for line in lines)
     # The sites' name and the host's are cisco-apps' own: never worked out here, never written in
@@ -284,7 +288,7 @@ STAND_INS = {
     "systemctl": 'echo "systemctl $*" >> "$CALLS"\n',
     "usermod": 'echo "usermod $*" >> "$CALLS"\n',
     "cisco-apps-update": 'echo "cisco-apps-update $*" >> "$CALLS"\n'
-                         'level=${FAKE_LEVEL:-7}\n'
+                         'level=${FAKE_LEVEL:-8}\n'
                          'case "${1:-}" in\n'
                          '    --version) echo "cisco-apps 1.1.0 (level $level)" ;;\n'
                          '    --require) [ "$2" -le "$level" ] ;;\n'
@@ -509,39 +513,39 @@ def test_without_cisco_apps_the_installer_stops_before_any_change(tmp_path):
     result, _ = installer(tmp_path, "CISCO_APPS=$T/none; cisco_apps; echo SITE=$SITE")
     assert result.returncode == 1 and "SITE=" not in result.stdout
     assert result.stderr.strip().endswith('error: cisco-apps is not installed: install or upgrade cisco-apps to '
-                                          'level 7 (its docs/setup.md, "Install", "Upgrade")')
+                                          'level 8 (its docs/setup.md, "Install", "Upgrade")')
     # A dry run says so and goes on: the sites are then taken as the host's first label (find_host).
     result, _ = installer(tmp_path, 'CISCO_APPS=$T/none DRY_RUN=1 SITE=""; cisco_apps; echo "SITE=$SITE."')
     assert result.returncode == 0, result.stderr
-    assert f"WARNING: {tmp_path}/none is not there: install or upgrade cisco-apps to level 7" in result.stderr
+    assert f"WARNING: {tmp_path}/none is not there: install or upgrade cisco-apps to level 8" in result.stderr
     assert "without --dry-run: it stops here" in result.stdout and "SITE=." in result.stdout
 
 
 @needs_bash
 def test_an_older_cisco_apps_must_be_upgraded_first(tmp_path):
-    """Before level 7, no library with the pages' common parts: the installer stops before any change."""
-    for level in ("3", "6"):
+    """Before level 8, no library with the pages' kit: the installer stops before any change."""
+    for level in ("3", "7"):
         result, calls = installer(tmp_path, "cisco_apps; echo SITE=$SITE", FAKE_LEVEL=level)
         assert result.returncode == 1 and "SITE=" not in result.stdout, level
         assert result.stderr.strip().endswith(
-            f"error: Cisco UMB needs cisco-apps level 7 or later, not cisco-apps 1.1.0 (level {level}): install or "
-            'upgrade cisco-apps to level 7 (its docs/setup.md, "Install", "Upgrade")'), level
-        assert calls == ["cisco-apps-update --version", "cisco-apps-update --require 7"], level
-    result, _ = installer(tmp_path, 'DRY_RUN=1 SITE=""; cisco_apps; echo "SITE=$SITE."', FAKE_LEVEL="6")
+            f"error: Cisco UMB needs cisco-apps level 8 or later, not cisco-apps 1.1.0 (level {level}): install or "
+            'upgrade cisco-apps to level 8 (its docs/setup.md, "Install", "Upgrade")'), level
+        assert calls == ["cisco-apps-update --version", "cisco-apps-update --require 8"], level
+    result, _ = installer(tmp_path, 'DRY_RUN=1 SITE=""; cisco_apps; echo "SITE=$SITE."', FAKE_LEVEL="7")
     assert result.returncode == 0, result.stderr
-    assert "WARNING: Cisco UMB needs cisco-apps level 7 or later, not cisco-apps 1.1.0 (level 6)" in result.stderr
+    assert "WARNING: Cisco UMB needs cisco-apps level 8 or later, not cisco-apps 1.1.0 (level 7)" in result.stderr
     assert "without --dry-run: it stops here" in result.stdout and f"SITE={SITE}." in result.stdout
 
 
 @needs_bash
 def test_the_sites_name_and_the_host_come_from_cisco_apps(tmp_path):
     result, calls = installer(tmp_path, 'SITE=""; cisco_apps; echo "SITE=$SITE APPS_HOST=$APPS_HOST."',
-                              FAKE_SITE="uc-svc", FAKE_HOST="UC-SVC.Example.ORG", FAKE_LEVEL="8")
+                              FAKE_SITE="uc-svc", FAKE_HOST="UC-SVC.Example.ORG", FAKE_LEVEL="9")
     assert result.returncode == 0, result.stderr
     assert "SITE=uc-svc APPS_HOST=uc-svc.example.org." in result.stdout
-    assert "cisco-apps 1.1.0 (level 8): installed" in result.stdout  # a later level does too
+    assert "cisco-apps 1.1.0 (level 9): installed" in result.stdout  # a later level does too
     assert "its sites: uc-svc (port 80) and uc-svc-ssl (port 443), for uc-svc.example.org" in result.stdout
-    assert "cisco-apps-update --require 7" in calls and "cisco-apps-update" not in calls  # nothing updated yet
+    assert "cisco-apps-update --require 8" in calls and "cisco-apps-update" not in calls  # nothing updated yet
     for bad in ("", "Bad Site", "svc/../x", "-svc"):
         result, _ = installer(tmp_path, 'SITE=""; cisco_apps; echo SITE=$SITE', FAKE_SITE=bad)
         assert result.returncode == 1 and "SITE=" not in result.stdout, bad
@@ -662,7 +666,7 @@ def test_the_documents_install_and_upgrade_from_cisco_apps_administration():
     # The installer's default, run alone.
     assert f'REPO_URL="{link}.git"' in INSTALL.read_text(encoding="utf-8").split("\n")
     before = setup[setup.index("\n## Before you begin\n"):setup.index("\n## Install\n")]
-    assert "https://github.com/darkponay/cisco-apps, version 1.2.0 or later" in before
+    assert "https://github.com/darkponay/cisco-apps, version 1.3.0 or later" in before
     install = setup[setup.index("\n## Install\n"):setup.index("\n## First setup\n")]
     assert f"\n   `{link}`\n" in install
     upgrade = setup[setup.index("\n## Upgrade\n"):setup.index("\n## Uninstall\n")]
@@ -806,7 +810,7 @@ def test_a_dry_run_on_this_host_changes_nothing_and_names_only_cisco_umbs_paths(
                 for line in lines if line.startswith("    would run:")]
     assert commands == [[here(arg) for arg in command] for command in FIRST_INSTALL]
     if not os.access(APPS_UPDATE, os.X_OK):
-        assert (f'WARNING: {APPS_UPDATE} is not there: install or upgrade cisco-apps to level 7 (its docs/setup.md, '
+        assert (f'WARNING: {APPS_UPDATE} is not there: install or upgrade cisco-apps to level 8 (its docs/setup.md, '
                 '"Install", "Upgrade")') in lines
         assert "    without --dry-run: it stops here" in lines
         assert "    cisco-apps' sites taken as svc and svc-ssl (the host's first label) for this dry run" in lines
@@ -861,7 +865,7 @@ def test_port_80_proxies_only_the_hook_and_cuni_and_sends_the_rest_to_https():
     status, pattern, target = re.fullmatch(r'RedirectMatch (\d+) "([^"]+)" "([^"]+)"', redirect).groups()
     assert status == "301" and target == "https://svc.example.net/umb$1"
     redirected = re.compile(pattern)
-    for path in ("/umb", "/umb/", "/umb/login", "/umb/about", "/umb/static/cisco-umb.css", "/umb/hookx",
+    for path in ("/umb", "/umb/", "/umb/login", "/umb/about", "/umb/static/ciscoapps.css", "/umb/hookx",
                  "/umb/hooks/a", "/umb/cunix", "/umb/x/hook/", "/umb/x/cuni"):
         assert redirected.search(path), path
     assert redirected.search("/umb/login").group(1) == "/login"  # the same path, over HTTPS
@@ -904,7 +908,7 @@ def test_apache_serves_cisco_apps_copy_of_cucms_images_where_the_pages_name_them
     # Alias's path, for the bootstrap file's web.admin_base_url.
     base = tomllib.loads(EXAMPLE.read_text(encoding="utf-8"))["web"]["admin_base_url"]
     assert urlsplit(base).path + "/static/cucm/" == "/umb/static/cucm/"
-    assert urljoin(f"{base}/static/cisco-umb.css?v=0123456789ab", "cucm/Save24.gif") == (
+    assert urljoin(f"{base}/static/ciscoapps.css?v=0123456789ab", "cucm/Save24.gif") == (
         "https://svc.example.net/umb/static/cucm/Save24.gif")
     assert "/umb/static/cucm/" not in directives(PORT_80)  # port 80 sends /umb/... to HTTPS
 
@@ -931,45 +935,34 @@ def test_the_product_file_asks_for_the_shared_login_only():
     assert re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,62})\.toml", PRODUCT.name)  # cisco-apps' FILE_RE
 
 
-# ----- CUCM's images: the ones the pages use, all of them cisco-apps' -------------------------------------
-
-IMAGE_RE = r"[\w.-]+\.(?:gif|jpe?g|png|ico|svg)\b"
+# ----- the pages' files: the library's, and CUCM's images, all of them cisco-apps' -------------------------------
 
 
-def page_files() -> list[Path]:
-    """What the pages are made of: the templates, the stylesheet, and the web code
-    (theme.py, the list itself, aside)."""
-    return [*(WEB / "templates").rglob("*.html"), *(WEB / "static").iterdir(),
-            *(path for path in WEB.rglob("*.py") if path.name != "theme.py")]
+def test_the_look_of_the_pages_is_the_librarys_alone():
+    """No style sheet, no script, no image and no page of its own: the topics of the online help, and Python."""
+    ours = {path.relative_to(WEB).as_posix() for path in WEB.rglob("*")
+            if path.is_file() and "__pycache__" not in path.parts and path.suffix != ".py"}
+    assert ours and all(re.fullmatch(r"templates/help/[a-z-]+\.html", name) for name in ours), sorted(ours)
+    # An image is named by the library only: under static/cucm/, where Apache serves cisco-apps' folder.
+    for path in WEB.rglob("*"):
+        if path.suffix in (".html", ".py"):
+            text = path.read_text(encoding="utf-8")
+            assert not re.search(r"[\w-]+\.(?:gif|jpe?g|png|ico|svg)\b", text), path.name
 
 
-def referenced_images() -> set[str]:
-    """Every image the pages name, however it is written: cucm/<name> ({{ base }}/static/cucm/<name> in
-    the templates, url("cucm/<name>") in the stylesheet, quoted or not)."""
-    names = set()
-    for path in page_files():
-        names |= set(re.findall(rf"\bcucm/({IMAGE_RE})", path.read_text(encoding="utf-8")))
-    return names
-
-
-def test_referenced_images_finds_an_image_however_it_is_written():
-    sheet = (WEB / "static" / "cisco-umb.css").read_text(encoding="utf-8")
-    assert 'url("cucm/Save24.gif")' in sheet and "url('cucm/" not in sheet and "url(cucm/" not in sheet
-    for written in ("url('cucm/New.gif')", "url(cucm/New.gif)", 'src="{{ base }}/static/cucm/New.gif"'):
-        assert re.findall(rf"\bcucm/({IMAGE_RE})", written) == ["New.gif"], written
-
-
-def test_the_pages_use_exactly_the_images_theme_lists():
-    assert referenced_images() == theme.IMAGES
-    # No image another way (another folder, another host): CUCM's are all under static/cucm/.
-    for path in [*(WEB / "templates").rglob("*.html"), *(WEB / "static").iterdir()]:
-        text = re.sub(r"/\*.*?\*/|\{#.*?#\}", "", path.read_text(encoding="utf-8"), flags=re.S)  # not comments
-        found = re.findall(r"[\w./-]+\.(?:gif|jpe?g|png|ico|svg)\b", text)
-        assert all(re.fullmatch(r"(/static/)?cucm/[\w.-]+", name) for name in found), (path.name, found)
+def test_the_package_holds_every_file_of_the_pages():
+    """pip leaves out a file that pyproject.toml does not name: the server's pages would miss it, not these tests."""
+    data = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["setuptools"]["package-data"]
+    assert list(data) == ["ciscoumb.web"]
+    held = {path for pattern in data["ciscoumb.web"] for path in WEB.glob(pattern)}
+    assert held == {path for path in WEB.rglob("*")
+                    if path.is_file() and "__pycache__" not in path.parts and path.suffix != ".py"}
 
 
 def test_every_image_the_pages_use_is_one_cisco_apps_provides_at_the_required_level():
     lines = INSTALL.read_text(encoding="utf-8").split("\n")
     level = int(next(line for line in lines if line.startswith("CISCO_APPS_LEVEL=")).split("=", 1)[1])
-    assert theme.IMAGES <= CISCO_APPS_IMAGES[level], sorted(theme.IMAGES - CISCO_APPS_IMAGES[level])
-    assert len(CISCO_APPS_IMAGES[1]) == 25 and "ciscologo.gif" not in theme.IMAGES  # the root page's: cisco-apps'
+    used = pages.images()
+    assert used <= CISCO_APPS_IMAGES[level], sorted(used - CISCO_APPS_IMAGES[level])
+    assert not used <= CISCO_APPS_IMAGES[level - 1]  # a lower level would leave some of them missing
+    assert len(CISCO_APPS_IMAGES[1]) == 25 and "ciscologo.gif" not in used  # the root page's: cisco-apps'

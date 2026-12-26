@@ -81,6 +81,6 @@ The pages have their own help: **Help > Contents**, and **Help > This Page**.
 
 ## Status
 
-> Cisco UMB 0.2.1. The application has its login, its About page and its help; it does not synchronize anything yet, and
+> Cisco UMB 0.3.0. The application has its login, its About page and its help; it does not synchronize anything yet, and
 > its installation was not tested on a real server. The bridge does synchronize: it ran with a real Unity Connection 15
 > and a real Stalwart server, for one user. See [what was not tested](docs/develop.md#not-tested).

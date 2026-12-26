@@ -15,7 +15,6 @@ from starlette.testclient import TestClient
 from ciscoumb import config
 from ciscoumb.server import State, create_app, kept_settings
 from ciscoumb.store import Store
-from ciscoumb.web.views import AdminViews
 from tests.test_cli import config_file
 
 
@@ -51,15 +50,15 @@ def running(state, work):
 
 
 def test_the_time_zone_is_cisco_apps_and_a_change_needs_no_restart(state, fake):
-    admin = AdminViews(state)
-    assert admin._tz is None  # not answered yet: the server's
+    """(The pages take the time zone from the session: tests/test_web.py, test_times_are_shown_with_the_time_zone...)"""
+    assert state.shared.timezone == ""  # not answered yet
 
     async def work():
         await until(lambda: state.shared.ready)
-        assert str(admin._tz) == "Europe/Paris" and state.shared.publisher == PUBLISHER
+        assert state.shared.timezone == "Europe/Paris" and state.shared.publisher == PUBLISHER
         fake.timezone, fake.version = "Asia/Tokyo", fake.version + 1
         await state.apps.session(fake.log_in())  # a page is opened: the change is noticed at once
-        await until(lambda: str(admin._tz) == "Asia/Tokyo")
+        await until(lambda: state.shared.timezone == "Asia/Tokyo")
 
     running(state, work)
 

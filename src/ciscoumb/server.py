@@ -1,8 +1,8 @@
 """The running service: the config page, served over HTTP.
 
 Background job:
-- settings: what cisco-apps shares with the applications of this host (Cisco UMB needs the time zone only). The last
-            ones are kept in the database, for a start without cisco-apps
+- settings: what cisco-apps shares with the applications of this host. The last ones are kept in the database, for a
+            start without cisco-apps. (The pages' time zone comes with each session.)
 """
 
 from __future__ import annotations
@@ -91,8 +91,9 @@ def create_app(state: State, *, run_jobs: bool = True, admin: AdminViews | None 
                     await task
             await state.aclose()
 
-    # Starlette's own answers (404, 405, ...) carry the config page's security headers too.
-    errors = {HTTPException: admin.http_error} if admin is not None else None
+    # Starlette's own answers (404, 405, ...), and those to an error of the program: a page of the config page, with its
+    # security headers.
+    errors = {HTTPException: admin.http_error, Exception: admin.server_error} if admin is not None else None
     app = Starlette(routes=[*admin_routes, Route("/health", health)], lifespan=lifespan, exception_handlers=errors)
     # No "add/remove the trailing slash" redirects: behind Apache they would point
     # browsers to the backend's own address (http://cisco-umb/..., Apache's name for it).

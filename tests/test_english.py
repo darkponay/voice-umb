@@ -13,8 +13,6 @@ from pathlib import Path
 import jinja2
 from jinja2 import nodes
 
-from ciscoumb.web.onlinehelp import HELP_DIR
-
 SRC = Path(__file__).resolve().parents[1] / "src" / "ciscoumb"
 TEMPLATES = SRC / "web" / "templates"
 # What the translation layer marked texts with, in the code and the templates.
@@ -35,7 +33,7 @@ def test_the_translation_layer_is_gone():
 def test_the_online_help_is_in_english_only():
     # One language: the topics are help/<topic>.html, with no folder per language (no en, fr, de or es).
     # The folder's contents: tests/test_help.py (test_every_topic_is_a_template_of_help).
-    assert HELP_DIR == "help"
+    assert [p.name for p in TEMPLATES.iterdir()] == ["help"] and all(p.is_file() for p in (TEMPLATES / "help").iterdir())
 
 
 def called(tree: ast.AST) -> list[tuple[str, int]]:
