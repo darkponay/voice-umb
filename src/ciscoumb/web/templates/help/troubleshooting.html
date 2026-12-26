@@ -1,0 +1,67 @@
+<h2>Troubleshooting</h2>
+<p>What you may see on these pages, why, and what to do from your browser. Nothing here needs the server's command line.</p>
+
+<h3>The pages do not open</h3>
+<dl>
+  <dt>"The common login of this server does not answer"</dt>
+  <dd>Cisco Apps, which gives the login, does not run. Nobody can open the pages. Try again in a moment. If it stays,
+    tell whoever manages the server.</dd>
+  <dt>"Service Unavailable"</dt>
+  <dd>Cisco UMB does not run, or is being upgraded. Try again in a moment. System > Installed Applications, on Cisco Apps
+    Administration, says whether it runs.</dd>
+  <dt>"cisco-umb is not among the applications of this server now"</dt>
+  <dd>Cisco UMB is being upgraded, or its installation is not complete. If it stays, install it again: Software Upgrades >
+    Install/Upgrade, on Cisco Apps Administration, with the same link.</dd>
+  <dt>The login page comes back again and again</dt>
+  <dd>The installation of Cisco UMB is not complete. Install it again, with the same link, as above.</dd>
+  <dt>"The rights cannot be checked"</dt>
+  <dd>CUCM has not answered Cisco Apps for 15 minutes. Your session is still there: load the page again once CUCM
+    answers.</dd>
+  <dt>Your password is refused, or nobody can log in</dt>
+  <dd>The login is the same for every application: see <a href="{{ apps_help }}/login">Login and Sessions</a> in Cisco Apps'
+    help.</dd>
+</dl>
+
+<h3>On the pages</h3>
+<dl>
+  <dt>The page went to the login page: "Your session has expired"</dt>
+  <dd>There was no request for a while, or the session was too old. Log in again. The times are in
+    <a href="{{ help_url }}/login">Login and Sessions</a>.</dd>
+  <dt>"Form refused (wrong origin)", when you click Logout</dt>
+  <dd>You opened the pages at another address than their own. Open them from Navigation, then log out.</dd>
+  <dt>"Form refused (expired page)", when you click Logout</dt>
+  <dd>The page belongs to an earlier session. Load it again.</dd>
+  <dt>The logo and the icons are missing</dt>
+  <dd>Cisco Apps gets them from CUCM, and could not. The pages work without them.</dd>
+  <dt>The time of your previous login is not right</dt>
+  <dd>The time zone is set for every application: System > General Settings, on Cisco Apps Administration.</dd>
+  <dt>The previous login shown is not yours</dt>
+  <dd>Your password may be known to someone else: see <a href="{{ help_url }}/about">About Page</a>.</dd>
+</dl>
+
+<h3>The voice messages</h3>
+<p>The bridge synchronizes them, not these pages: see the <a href="{{ help_url }}/overview">Overview</a>.</p>
+<dl>
+  <dt>There is no menu to set Unity Connection or the mail server</dt>
+  <dd>These settings are in the bridge's file, on its server.</dd>
+  <dt>No voice message arrives in a mailbox</dt>
+  <dd>The bridge does not run, or does not synchronize this user. The bridge's log says why: ask whoever manages its
+    server.</dd>
+  <dt>The lamp stays on after an email was read</dt>
+  <dd>It stays on while another voice message is unread. Listen to the voicemail on the phone.</dd>
+  <dt>The email of a voice message has no recording</dt>
+  <dd>The message is secure or private: it stays in Unity Connection, on purpose. Call the voicemail to listen to it.</dd>
+  <dt>An email to voicemail comes back with an error</dt>
+  <dd>The error says why: no WAV file, an extension that does not exist, a recording that is too long.</dd>
+</dl>
+
+<h3>What needs the server</h3>
+<p>What needs the server itself (its commands, its logs, an installation that fails) is in
+<code>docs/troubleshoot.md</code>, in the repository of Cisco UMB (<code>https://github.com/darkponay/cisco-umb</code>).</p>
+
+<h3>Related Topics</h3>
+<ul>
+  <li><a href="{{ help_url }}/overview">Overview</a></li>
+  <li><a href="{{ help_url }}/login">Login and Sessions</a></li>
+  <li><a href="{{ help_url }}/about">About Page</a></li>
+</ul>

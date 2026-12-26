@@ -1,6 +1,6 @@
 """The installer (deploy/install.sh), the bootstrap file it writes (config.example.toml), the
 systemd unit, the two Apache snippets and the product file (the shared login): Cisco PDM's
-checks, and the cisco-apps contract (cisco-apps' README.md, "For applications", level 7):
+checks, and the cisco-apps contract (cisco-apps' docs/developers/contract.md, level 7):
 cisco-apps owns every Debian package, Apache, its modules, the host's two sites and CUCM's images;
 Cisco UMB's installer requires it, installs no package, takes the sites' name and the host's from it
 (cisco-apps-update --site, --host), checks the host before any change, adds only its own snippets (in
@@ -35,9 +35,11 @@ UNIT = DEPLOY / "systemd" / "cisco-umb.service"
 PORT_80 = DEPLOY / "apache" / "cisco-umb.conf"
 PORT_443 = DEPLOY / "apache" / "cisco-umb-ssl.conf"
 PRODUCT = DEPLOY / "cisco-apps" / "cisco-umb.toml"
+# README.md and docs/, the Docker bridge's own documents (docs/bridge/) included.
+DOCUMENTS = [ROOT / "README.md", *sorted((ROOT / "docs").rglob("*.md"))]
 WEB = ROOT / "src" / "ciscoumb" / "web"
-# What cisco-apps provides at each level in /var/www/cisco-apps/cucm/ (its README.md, "CUCM's images";
-# its bin/cisco-apps-update, CUCM_IMAGES): levels 2 (Cisco PRC's preset), 3 (the Debian packages), 4 and 5
+# What cisco-apps provides at each level in /var/www/cisco-apps/cucm/ (its docs/developers/contract.md, "CUCM's
+# images"; its bin/cisco-apps-update, CUCM_IMAGES): levels 2 (Cisco PRC's preset), 3 (the Debian packages), 4 and 5
 # (the presets of Cisco CLM and Cisco STM), 6 (the shared login) and 7 (the pages' common parts) add no
 # image. A page that needs another image needs the cisco-apps level that adds it: add that level's names
 # here, and raise CISCO_APPS_LEVEL in deploy/install.sh.
@@ -222,7 +224,7 @@ def test_the_library_is_never_asked_of_a_package_index():
 
 
 def test_the_installer_says_how_to_run_it_as_root():
-    """As README.md runs it: bash $0, as root, works whether or not the file is executable (a copy or a
+    """As docs/develop.md, "Install by hand", runs it: bash $0, as root, works whether or not the file is executable (a copy or a
     checkout may have lost its mode); "sudo $0" would not, and sudo may not be set up for the admin."""
     check_system = function(INSTALL.read_text(encoding="utf-8"), "check_system")
     assert ('die "run as root (su - or sudo -i first, then bash $0), or with --dry-run to see the steps"'
@@ -507,7 +509,7 @@ def test_without_cisco_apps_the_installer_stops_before_any_change(tmp_path):
     result, _ = installer(tmp_path, "CISCO_APPS=$T/none; cisco_apps; echo SITE=$SITE")
     assert result.returncode == 1 and "SITE=" not in result.stdout
     assert result.stderr.strip().endswith('error: cisco-apps is not installed: install or upgrade cisco-apps to '
-                                          'level 7 (its README.md, "Install on Debian 13", "Upgrade")')
+                                          'level 7 (its docs/setup.md, "Install", "Upgrade")')
     # A dry run says so and goes on: the sites are then taken as the host's first label (find_host).
     result, _ = installer(tmp_path, 'CISCO_APPS=$T/none DRY_RUN=1 SITE=""; cisco_apps; echo "SITE=$SITE."')
     assert result.returncode == 0, result.stderr
@@ -523,7 +525,7 @@ def test_an_older_cisco_apps_must_be_upgraded_first(tmp_path):
         assert result.returncode == 1 and "SITE=" not in result.stdout, level
         assert result.stderr.strip().endswith(
             f"error: Cisco UMB needs cisco-apps level 7 or later, not cisco-apps 1.1.0 (level {level}): install or "
-            'upgrade cisco-apps to level 7 (its README.md, "Install on Debian 13", "Upgrade")'), level
+            'upgrade cisco-apps to level 7 (its docs/setup.md, "Install", "Upgrade")'), level
         assert calls == ["cisco-apps-update --version", "cisco-apps-update --require 7"], level
     result, _ = installer(tmp_path, 'DRY_RUN=1 SITE=""; cisco_apps; echo "SITE=$SITE."', FAKE_LEVEL="6")
     assert result.returncode == 0, result.stderr
@@ -652,22 +654,27 @@ def test_a_dry_run_goes_on_past_an_earlier_installs_git_clone(tmp_path):
     assert not (tmp_path / "opt" / "src.new").exists() and (tmp_path / "opt" / "src" / ".git").is_dir()
 
 
-def test_the_readme_installs_and_upgrades_from_cisco_apps_administration():
+def test_the_documents_install_and_upgrade_from_cisco_apps_administration():
     """The repository's link, pasted in Software Upgrades > Install/Upgrade: cisco-apps fetches the code and installs
     it, and gives the host's name, the login, the administrators, CUCM's settings and the time zone."""
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    setup = (ROOT / "docs" / "setup.md").read_text(encoding="utf-8")
     link = "https://github.com/darkponay/cisco-umb"
     # The installer's default, run alone.
     assert f'REPO_URL="{link}.git"' in INSTALL.read_text(encoding="utf-8").split("\n")
-    install = readme[readme.index("\n## Install\n"):readme.index("\n### First setup\n")]
-    assert "https://github.com/darkponay/cisco-apps, version 1.2.0 or later" in install
-    assert f"\n   `{link}`\n" in install and "`bash deploy/install.sh`" in install
-    upgrade = readme[readme.index("\n### Upgrade\n"):readme.index("\n### Uninstall\n")]
+    before = setup[setup.index("\n## Before you begin\n"):setup.index("\n## Install\n")]
+    assert "https://github.com/darkponay/cisco-apps, version 1.2.0 or later" in before
+    install = setup[setup.index("\n## Install\n"):setup.index("\n## First setup\n")]
+    assert f"\n   `{link}`\n" in install
+    upgrade = setup[setup.index("\n## Upgrade\n"):setup.index("\n## Uninstall\n")]
     for part in (install, upgrade):
         assert "**Software Upgrades > Install/Upgrade**" in part and f"`cisco-apps-install {link}`" in part
+    # By hand: for who works on it.
+    assert "`bash deploy/install.sh`" in (ROOT / "docs" / "develop.md").read_text(encoding="utf-8")
     # Nothing to copy, to fetch or to install by hand.
-    for absent in ("git clone", "git -C", " archive ", "ssh ", "apt-get", "/home/", "setup code"):
-        assert absent not in readme, absent
+    for path in DOCUMENTS:
+        text = path.read_text(encoding="utf-8")
+        for absent in ("git clone", "git -C", " archive ", "ssh ", "apt-get", "/home/", "setup code"):
+            assert absent not in text, (path.name, absent)
 
 
 @needs_bash
@@ -799,8 +806,8 @@ def test_a_dry_run_on_this_host_changes_nothing_and_names_only_cisco_umbs_paths(
                 for line in lines if line.startswith("    would run:")]
     assert commands == [[here(arg) for arg in command] for command in FIRST_INSTALL]
     if not os.access(APPS_UPDATE, os.X_OK):
-        assert (f'WARNING: {APPS_UPDATE} is not there: install or upgrade cisco-apps to level 7 (its README.md, '
-                '"Install on Debian 13", "Upgrade")') in lines
+        assert (f'WARNING: {APPS_UPDATE} is not there: install or upgrade cisco-apps to level 7 (its docs/setup.md, '
+                '"Install", "Upgrade")') in lines
         assert "    without --dry-run: it stops here" in lines
         assert "    cisco-apps' sites taken as svc and svc-ssl (the host's first label) for this dry run" in lines
     assert f"    {own_files[2]}: written" in lines and f"    {own_files[3]}: written" in lines
@@ -882,7 +889,7 @@ def test_the_https_snippet_sends_umb_to_the_config_page():
 
 
 def test_apache_serves_cisco_apps_copy_of_cucms_images_where_the_pages_name_them():
-    """cisco-apps' README.md, "For applications", item 5: CUCM's images at Cisco UMB's own address,
+    """cisco-apps' docs/developers/contract.md, "CUCM's images": at Cisco UMB's own address,
     from cisco-apps' folder, before Cisco UMB's ProxyPass (they never reach Cisco UMB)."""
     ssl = directives(PORT_443)
     alias = "Alias /umb/static/cucm/ /var/www/cisco-apps/cucm/"
@@ -904,7 +911,7 @@ def test_apache_serves_cisco_apps_copy_of_cucms_images_where_the_pages_name_them
 
 def test_no_variant_on_a_site_of_its_own_is_left():
     """Cisco UMB lives in cisco-apps' sites only: no VirtualHost of its own to set up by hand."""
-    for path in (PORT_80, PORT_443, INSTALL, ROOT / "README.md"):
+    for path in (PORT_80, PORT_443, INSTALL, *DOCUMENTS):
         text = path.read_text(encoding="utf-8")
         assert "site of its own" not in text and "name of its own" not in text, path.name
         assert "voicemail.example.net" not in text, path.name

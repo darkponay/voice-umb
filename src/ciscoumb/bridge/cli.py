@@ -1,8 +1,8 @@
 """Command line.
 
-    cisco-umb                                              run the service (python -m ciscoumb.bridge does the same); its
-                                                           settings come from environment variables: .env.example
-    python -m ciscoumb.bridge.check ALIAS [--toggle-read]  preflight check of one user (docs/DEPLOY.md, step 7)
+    python -m ciscoumb.bridge                              run the bridge, in its container (Dockerfile); its settings come
+                                                           from environment variables: .env.example
+    python -m ciscoumb.bridge.check ALIAS [--toggle-read]  preflight check of one user (docs/bridge/setup.md, step 7)
 """
 
 from __future__ import annotations

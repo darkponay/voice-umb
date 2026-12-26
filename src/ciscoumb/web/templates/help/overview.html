@@ -1,43 +1,43 @@
 <h2>Cisco UMB Administration Overview</h2>
-<p>Cisco UMB gives the users of Cisco Unity Connection a Single Inbox in their Stalwart mailboxes: each voice
-message arrives there as an email, with its recording attached, and reading or deleting it on one side does the
-same on the other, so the phone's message waiting lamp follows. A user can also send a voice message by email: a
-WAV file emailed to the voicemail address (email to voicemail).</p>
-
-<h3>What it synchronizes</h3>
+<p>Cisco UMB (Cisco Unified Messaging Bridge) gives the users of Cisco Unity Connection a Single Inbox in their Stalwart
+mailboxes. Each voice message arrives there as an email, with its recording attached. Reading or deleting it on one side
+does the same on the other, so the phone's message waiting lamp follows.</p>
+<p>Cisco UMB has two parts today:</p>
 <dl>
-  <dt>Unified Messaging Service</dt>
-  <dd>A Stalwart mail server, as Unity Connection calls the Exchange servers it synchronizes with: its address,
-    and the API key of its voicemail account, which sends the voice message emails.</dd>
-  <dt>Unified Messaging Account</dt>
-  <dd>A Unity Connection user's link to one service: the mailbox (its email address) where their voice messages
-    arrive, and whether Single Inbox is on for them. A user has at most one.</dd>
+  <dt>The bridge</dt>
+  <dd>It synchronizes the voice messages. It is a program of its own, in Docker, usually on the mail server. It has no
+    pages: its settings are in a file there.</dd>
+  <dt>The application</dt>
+  <dd>These pages: a login, the <a href="{{ help_url }}/about">About Page</a> and this help. They do not synchronize
+    anything yet, and neither show nor set the bridge.</dd>
 </dl>
 
 <h3>How a mailbox follows Unity Connection</h3>
-<p>Cisco UMB lists each user's Unity Connection inbox at regular intervals, and sooner when Unity Connection
-notifies it of a new message (CUNI). A new voice message becomes an email in the user's mailbox (a secure message
-arrives without its recording, as with Exchange); an email marked read, deleted or restored in the mailbox is
-marked read, deleted or restored in Unity Connection, and the other way round. A message counts as deleted only
-when it is missing from several listings in a row.</p>
-
-<h3>What Cisco UMB reads</h3>
+<p>The bridge looks at each mailbox every 10 seconds. It lists each user's messages in Unity Connection every minute, and
+sooner when Unity Connection notifies it of a new message (CUNI).</p>
 <ul>
-  <li><b>Unity Connection</b>, with Cisco UMB's service account: the users, their voice messages and the mailbox
-    stores.</li>
-  <li><b>Stalwart</b> mail servers, each with the API key of its voicemail account: the users' mailboxes.</li>
+  <li>A new voice message becomes an email in the user's mailbox. A secure or private message arrives without its
+    recording, as with Exchange.</li>
+  <li>An email marked read, deleted or restored in the mailbox is marked read, deleted or restored in Unity Connection, and
+    the other way round. A message counts as deleted only when it is missing twice in a row.</li>
+  <li>If email to voicemail is set up, a user can also send a voice message by email: a WAV file sent to the voicemail
+    address.</li>
 </ul>
-<p>Stalwart hands over the emails sent to voicemail (its MTA hook), and Unity Connection tells Cisco UMB of new
-messages (CUNI), at the server's plain HTTP address under /umb/; these pages are HTTPS only. Cisco UMB does not read
-CUCM.</p>
+
+<h3>To begin</h3>
+<ul>
+  <li>These pages have nothing to set. The login, the administrators and the time zone are set on Cisco Apps Administration,
+    for every application of this server.</li>
+  <li>To have the voice messages in the mailboxes, install the bridge: <code>docs/bridge/setup.md</code>, in Cisco UMB's
+    repository (<code>https://github.com/darkponay/cisco-umb</code>), tells how.</li>
+</ul>
 
 <h3>How the pages work</h3>
 <p>The pages copy the look of Cisco Unified CM Administration:</p>
 <ul>
   <li>The <b>header</b> shows the user logged in, About and Logout, the Navigation menu (this server's applications, and
     Cisco Unified CM Administration) and Skip to Content.</li>
-  <li>The <b>menu bar</b>: Help. The menus of Unity Connection's and the mail servers' settings come with a later
-    version.</li>
+  <li>The <b>menu bar</b>: Help.</li>
 </ul>
 <p>Who is an administrator is decided in CUCM, for all the applications of this server: see
 <a href="{{ apps_help }}/administrators">Administrators</a> in Cisco Apps' help. The
@@ -48,4 +48,5 @@ Apps Administration too: choose it in Navigation, then Go.</p>
 <ul>
   <li><a href="{{ help_url }}/login">Login and Sessions</a></li>
   <li><a href="{{ help_url }}/about">About Page</a></li>
+  <li><a href="{{ help_url }}/troubleshooting">Troubleshooting</a></li>
 </ul>

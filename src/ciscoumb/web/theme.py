@@ -10,10 +10,10 @@ Content-Security-Policy requires (img-src 'self'): base.html and help.html the f
 static/cisco-umb.css the others (cucm/<file>, next to the stylesheet). Cisco UMB never serves them.
 
 IMAGES is every image the pages use. Each must be one that cisco-apps provides at the level
-deploy/install.sh requires (CISCO_APPS_LEVEL; cisco-apps' README.md, "CUCM's images"): a page that
-needs another one waits for a cisco-apps that provides it, and the installer then requires that
-level. Any of them may be missing (no publisher set, CUCM out of reach): the pages keep the same
-colours, drawn by the CSS, without them.
+deploy/install.sh requires (CISCO_APPS_LEVEL; cisco-apps' docs/developers/contract.md, "CUCM's images"):
+a page that needs another one waits for a cisco-apps that provides it, and the installer then requires that
+level. Any of them may be missing (no publisher set, CUCM out of reach): the pages keep the same colours,
+drawn by the CSS, without them.
 """
 
 from __future__ import annotations

@@ -1,4 +1,7 @@
-# Research summary and feature mapping
+# The bridge: research and choices
+
+This document says why **the bridge** exists and how it was designed. It is for whoever works on it or wonders why a
+feature is missing. To install it: [Set up the bridge](setup.md).
 
 ## Short answer
 
@@ -9,9 +12,9 @@ in its source tree. So a bridge is needed.
 
 The bridge uses Cisco's APIs on one side and JMAP on the other. They are all
 documented, except the undelete call behind restoring from Trash, which was found by
-testing on version 15. That covers voicemail in the mailbox, read and delete sync, and the lamp. It cannot give
-Unity Connection access to email, calendars or contacts, because Unity Connection
-only reads those from Exchange, Office 365 or Google.
+testing on version 15. That covers voicemail in the mailbox, read and delete sync, and
+the lamp. It cannot give Unity Connection access to email, calendars or contacts,
+because Unity Connection only reads those from Exchange, Office 365 or Google.
 
 ## How Cisco does it
 
@@ -60,7 +63,7 @@ Read from the source and then tried on a real instance.
 | Upload limit | 50 MB an hour per account, unless the key holds `unlimitedUploads`. Measured: HTTP 429 after 40 MB without it |
 | EWS, Graph, MAPI, telephony, TTS | No |
 
-Four behaviours of the real server shaped the code, and none were visible from the
+Four behaviors of the real server shaped the code, and none were visible from the
 documentation alone:
 
 - The session returns absolute URLs with the public hostname, so the bridge keeps
@@ -78,12 +81,12 @@ documentation alone:
 | Service account with impersonation | API key with `impersonate` | Direct equivalent, tested |
 | Voicemail copied into the inbox with WAV | CUMI read, JMAP `Email/import` | Built |
 | Heard on phone marks read in mail | CUNI event or CUMI listing, then `Email/set` | Built |
-| Read in mail marks heard | Mailbox comparison, then CUMI `PUT` | Built, needs step 8 of the deployment |
+| Read in mail marks heard | Mailbox comparison, then CUMI `PUT` | Built; [step 8](setup.md#8-test-that-reading-clears-the-lamp) checks it |
 | Delete sync both ways | Trash and CUMI soft `DELETE` | Built |
-| MWI follows the mail client | Indirect: Unity Connection sends its own NOTIFY | Built, needs step 8 |
+| MWI follows the mail client | Indirect: Unity Connection sends its own NOTIFY | Built; [step 8](setup.md#8-test-that-reading-clears-the-lamp) checks it |
 | Periodic full resync | Every listing compares everything | Built |
 | Secure messages | Decoy email | Built, phone playback only, no ViewMail streaming |
-| Transcripts | Text added to the email when already available | Built, unconfirmed |
+| Transcripts | Text added to the email when already available | Built, [never seen with a real transcript](not-tested.md#unity-connection-ordered-by-risk) |
 | Sending voice from the mail client | Email with a WAV, through an MTA hook | Built, not like ViewMail recording |
 | ViewMail for Outlook | Needs an Exchange account | **Not possible.** WAV attachment instead |
 | TTS of email by phone | Unity Connection cannot read Stalwart | **Not possible without faking Exchange** |
@@ -123,4 +126,5 @@ conceivable, but it has the same problem.
 - [CUPI User API](https://www.cisco.com/c/en/us/td/docs/voice_ip_comm/connection/REST-API/CUPI_API/b_CUPI-API/b_CUPI-API_chapter_011101.pdf)
 - [ViewMail 14 release notes](https://www.cisco.com/c/en/us/td/docs/voice_ip_comm/connection/14/vmo/b_14cucvmorn.html)
 - [Cisco's Python samples for these APIs](https://github.com/CiscoDevNet/unity-connection-apis-python-samples), the source of the CUNI subscribe and CUMI send formats
-- Stalwart source, tag v1.0.1: `crates/common/src/auth/`, `crates/jmap/src/api/`, `crates/smtp/src/inbound/hooks/`, `resources/schema/schema_oss.json.gz`
+- Stalwart source, tag v1.0.1: `crates/common/src/auth/`, `crates/jmap/src/api/`, `crates/smtp/src/inbound/hooks/`,
+  `resources/schema/schema_oss.json.gz`

@@ -3,7 +3,7 @@
 It follows Cisco's documentation and the CiscoDevNet samples, plus the undelete
 call as a version 15 server answered it. A test passing against it proves the
 bridge matches my reading of those sources, not that a real server behaves the
-same way. See docs/NOT-TESTED.md.
+same way. See docs/bridge/not-tested.md.
 """
 
 from __future__ import annotations
