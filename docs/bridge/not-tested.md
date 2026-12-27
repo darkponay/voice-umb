@@ -28,8 +28,7 @@ not prove that a real server behaves in the same way.
   answered 202 and brought one unread message back from Deleted Items to the inbox, with the same `MsgId`, and the
   lamp came on again.
 - **Classic Outlook replaces an email it moves.** Over IMAP, a delete or a move left a new email, with a new id, the
-  same headers and read state, and no `$voicemail`. Outlook's Deleted Items is Stalwart's Trash folder. The deletes of
-  step 9 passed only because the bridge took each one for a permanent delete, and then stopped following that message.
+  same headers and read state, and no `$voicemail`. Outlook's Deleted Items is Stalwart's Trash folder.
 - **Finding those copies.** The search by sender found all 15 tagged emails and all 11 copies. Filters on a header, even
   `Message-ID`, find nothing on Stalwart.
 - **Stalwart.** `stalwart_setup.py` with an administrator's key, and an API key with `impersonate` that reads the

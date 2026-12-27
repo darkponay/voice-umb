@@ -93,8 +93,8 @@ it then takes the default answers.
 
 The application:
 
-- **The installation on a real server.** `deploy/install.sh` ran on one with `--dry-run` only, and in version 0.1. The
-  tests run its steps one by one, with stand-ins for the commands that change the system.
+- **The installation on a real server.** `deploy/install.sh` ran on one with `--dry-run` only. The tests run its steps
+  one by one, with stand-ins for the commands that change the system.
 - **Apache and Voice Apps together.** The tests play both: no test goes through a real Apache or a real login.
 
 The bridge ran on real servers, for one user. What was not tested, ordered by risk, with the way to check each point:

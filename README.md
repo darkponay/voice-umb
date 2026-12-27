@@ -20,6 +20,8 @@ UMB has two parts today. Both are in this repository, and each one runs without 
 
 To have the voice messages in the mailboxes, [set up the bridge](docs/bridge/setup.md).
 
+![About page of the application: its version, the system it runs on and the previous login](docs/images/about.png)
+
 ## What it does
 
 The bridge, for the users:

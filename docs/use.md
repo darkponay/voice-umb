@@ -24,6 +24,8 @@ The pages look and work like CUCM's own administration pages, in English. Each p
 - If the About page shows a previous login that is not yours, tell another administrator: somebody else may know your
   password.
 
+The pictures in these documents show made-up data, with simple icons in place of CUCM's.
+
 ## Voice messages in the mailbox (the bridge)
 
 What happens once [the bridge](bridge/setup.md) synchronizes a user's mailbox:

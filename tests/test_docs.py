@@ -54,10 +54,15 @@ def test_the_configuration_file_has_a_row_per_setting_with_its_installed_value()
         value = installed[name][setting]
         shown = ", ".join(f"`{v}`" for v in (value if isinstance(value, list) else [value]))
         assert f"| `{key}` | {shown} | " in text, key
+    # What is Voice Apps' is ignored there, and named to the administrator.
+    assert ("- A setting of Voice Apps written in this file is ignored: `voice-umb check` and `voice-umb settings` name "
+            "it.\n") in text
     for key in OLD_SETTINGS:
-        assert f"`{key}`" in text, key
+        notes = config.parse({"web": {key.removeprefix("web."): "x"}}, Path("config.toml")).notes
+        assert len(notes) == 1 and key in notes[0] and "ignored" in notes[0], key
     for name in OBSOLETE_SECTIONS:
-        assert f"`[{name}]`" in text, name
+        notes = config.parse({name: {}}, Path("config.toml")).notes
+        assert len(notes) == 1 and f"[{name}]" in notes[0] and "ignored" in notes[0], name
 
 
 def test_the_bridges_settings_are_the_ones_it_reads():

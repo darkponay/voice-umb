@@ -42,7 +42,7 @@ the heading when there is no sentence.
 | "Form refused (wrong origin)." | The address in the browser is not the one of `web.admin_base_url`: another name, or the IP address | Open the pages with the server's exact name: `voice-apps-update --host` prints it |
 | "Form refused (expired page)." when you log out | The page was opened before your last login | "click here", on this page, opens the About page: log out there |
 | "The rights cannot be checked: the list of administrators could not be read from CUCM for 15 minutes" | CUCM does not answer Voice Apps. Your session is still there | [Voice Apps' table on CUCM](https://github.com/darkponay/voice-apps/blob/main/docs/troubleshoot.md#cucm) |
-| "The requested page does not exist." | The address is not one of UMB's: an old bookmark, for example | "click here", on this page, opens the About page |
+| "The requested page does not exist." | The address is not one of UMB's: a mistyped one, for example | "click here", on this page, opens the About page |
 | "An error has occurred" | UMB made a mistake: its log says which one | `journalctl -u voice-umb -n 50 --no-pager`. Load the page again; if it stays, `systemctl restart voice-umb` |
 | "Not Found" at `/umb/` | `web.admin_base_url` is empty in `/etc/voice-umb/config.toml`: there are no pages then | [Set it](reference.md#configuration-file), then `systemctl restart voice-umb` |
 | Your password is refused, nobody can log in | The login page is Voice Apps' | [Its own table](https://github.com/darkponay/voice-apps/blob/main/docs/troubleshoot.md#nobody-can-log-in) |
@@ -66,8 +66,8 @@ configuration file, `sudo -u voice-umb voice-umb check` shows it too.
 
 After a correction: `systemctl restart voice-umb`.
 
-A warning `config.toml still sets ...`, or `config.toml still has a [cucm] section`, stops nothing. The setting is
-ignored: the login and the connection to CUCM are Voice Apps', for every application. Remove it from the file.
+A warning `config.toml ...: ignored, ... Remove it from config.toml` stops nothing. What it names has no effect in this
+file: the login and the connection to CUCM are Voice Apps', for every application. Remove it from the file.
 
 ## The voice messages (the bridge)
 

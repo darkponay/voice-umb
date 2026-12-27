@@ -98,6 +98,16 @@ def test_every_link_between_the_documents_leads_somewhere():
     assert wrong == []
 
 
+def test_every_picture_is_shown_once_with_its_words():
+    """docs/images: the pictures of the pages. Each is in one document, says in words what is seen, and is light."""
+    shown = [(words, (path.parent / target).resolve()) for path in documents()
+             for words, target in re.findall(r"!\[([^\]]*)\]\(([^)\s]+)\)", FENCE.sub("", text_of(path)))]
+    folder = ROOT / "docs" / "images"
+    assert sorted(picture for _, picture in shown) == sorted(folder.iterdir())
+    for words, picture in shown:
+        assert len(words.split()) > 4 and picture.suffix == ".png" and picture.stat().st_size < 200_000, picture.name
+
+
 def test_what_the_code_says_of_the_documentation_is_there():
     """`docs/setup.md, "Upgrade"` in a message or a comment: that document has that section. (voice-apps' documents, quoted by
     an application: only that the name is one of theirs.)"""

@@ -34,8 +34,7 @@ once, from `config.example.toml`, and never changes it afterwards. No password i
 
 - An unknown or misspelled setting is an error, never ignored: the service does not start, and `voice-umb check` says
   why.
-- The settings that are Voice Apps' now (a `[cucm]` section, `web.timezone`, `web.admin_groups`, `web.admin_users`,
-  `web.admin_refresh_seconds`, `web.login_domain`) are ignored: `voice-umb check` and `voice-umb settings` name them.
+- A setting of Voice Apps written in this file is ignored: `voice-umb check` and `voice-umb settings` name it.
 - **Another name for the server**: only when Voice Apps was installed again under this name (`voice-apps-update --host`
   prints it). Change it in `web.admin_base_url`, then install UMB again, with the same link: its Apache files are
   written for this name. Only the name may change: Apache serves the pages at `/umb/`.
